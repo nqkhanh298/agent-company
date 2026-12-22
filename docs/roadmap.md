@@ -1,0 +1,15 @@
+# Roadmap and handoff
+
+## Current baseline
+
+Phase 1 delivered local mission orchestration, Codex CLI execution, isolated snapshots, SQLite persistence, review, and explicit acceptance. Phase 2 delivered the interactive 3D office as the only workspace, with floating tools for work, Swarm, and messages. The application includes a native Windows folder picker, idle character activities, obstacle-aware routing, and a reduced-motion setting.
+
+Mission creation has no run-count or per-run time limit. Repeated QA rejection of identical files is reported as stalled. Test coverage includes cancellation, restart recovery, old mission records, review repair, and office pathfinding.
+
+## Open work
+
+- [ ] Add a supported workflow for QA evidence from outside sandboxed agent sessions. A real Snake mission passed Node checks and a separate browser harness, yet remained blocked because the Codex QA sandbox denied loopback with `EACCES`. Record evidence against the exact integrated artifact and enable a subsequent independent review. Keep mission acceptance explicit. The local Snake snapshot and harness are not part of the repository.
+- [ ] Phase 3. Agent Studio, persistent scoped memory, usage and cost reporting, and event replay.
+- [ ] Phase 4. Multiple active projects, scheduling, more autonomy controls, additional runtimes, and team templates.
+
+When asked to continue implementation without a narrower scope, investigate the first open item. Keep each handoff reproducible from a fresh clone and record the verification performed.

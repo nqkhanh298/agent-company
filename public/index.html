@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Agent Company</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/hybrid.css" />
+    <link rel="stylesheet" href="/office-world.css" />
+  </head>
+  <body class="office-mode office-loading">
+    <div id="officeLoading" class="office-loading-screen" role="status" aria-live="polite">
+      <div class="office-loading-brand">
+        <span class="logo">AC</span><strong>Agent Company</strong>
+      </div>
+      <span class="office-loading-indicator" aria-hidden="true"></span>
+      <span>Đang tải văn phòng…</span>
+    </div>
+    <aside class="navigation">
+      <div class="brand">
+        <span class="logo">AC</span>
+        <div>Agent Company<small>WORKSPACE</small></div>
+      </div>
+      <button
+        id="workspaceDrawer"
+        class="workspace-drawer-toggle"
+        aria-expanded="false"
+        title="Project và mission"
+      >
+        ☰ Project
+      </button>
+      <nav aria-label="Công cụ văn phòng">
+        <button class="selected" id="officeNav" aria-label="Đóng bảng công cụ" title="Về văn phòng">
+          ▦ &nbsp; Office
+        </button>
+        <button id="missionsNav" aria-controls="officeToolWindow" aria-expanded="false">
+          ◫ &nbsp; Công việc
+        </button>
+        <button id="swarmNav" aria-controls="officeToolWindow" aria-expanded="false">
+          ⌘ &nbsp; Swarm
+        </button>
+        <button id="messagesNav" aria-controls="officeToolWindow" aria-expanded="false">
+          ▤ &nbsp; Trao đổi <span id="messageCount"></span>
+        </button>
+        <button id="teamNav" aria-controls="officeToolWindow" aria-expanded="false">
+          ♙ &nbsp; Đội ngũ
+        </button>
+      </nav>
+      <div class="side-label">PROJECT</div>
+      <select id="projectFilter" aria-label="Lọc project">
+        <option value="">Tất cả project</option>
+      </select>
+      <div class="side-label">MISSION HISTORY</div>
+      <div id="history"></div>
+      <div class="profile">
+        <span class="avatar">C</span>
+        <div>CEO<small>Local workspace</small></div>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <span>Workspace <span class="muted" id="viewBreadcrumb"> / Office</span></span>
+        <div class="header-actions">
+          <label class="motion-control"
+            ><input type="checkbox" id="reduceMotion" /> Giảm chuyển động</label
+          >
+          <button id="noticeButton" title="Thông báo">♢ <span id="noticeCount">0</span></button>
+          <span id="connection" class="pill">● Local</span>
+        </div>
+      </header>
+      <div class="content">
+        <div class="workspace-heading">
+          <div>
+            <p class="workspace-label" id="missionTitle">Chưa có mission</p>
+            <h1 id="goal">Agent Company</h1>
+            <span class="muted" id="projectPath"></span>
+          </div>
+          <div class="workspace-actions">
+            <span id="status" class="pill">Ready</span>
+            <span id="decisionBadge" class="pill" hidden></span>
+            <button class="primary" id="newMission">＋ Mission mới</button>
+          </div>
+        </div>
+        <div id="noticePanel" class="panel notice-panel" hidden>
+          <h2>Thông báo cần xử lý</h2>
+          <div id="notices"></div>
+        </div>
+        <div id="actions" class="actions"></div>
+        <div id="summary" class="metrics"></div>
+        <div class="hybrid-layout">
+          <div class="view-content">
+            <section id="officeView">
+              <div class="panel office-panel">
+                <div class="panel-head">
+                  <div>
+                    <h2>Văn phòng</h2>
+                    <p class="muted">Chọn nhân viên để xem công việc và tiến độ.</p>
+                  </div>
+                  <select id="departmentFilter" aria-label="Phòng ban">
+                    <option value="">Tất cả phòng ban</option>
+                  </select>
+                </div>
+                <div class="office-map" id="officeMap"></div>
+                <div class="office-legend">
+                  <span><i class="status-dot working"></i> Đang làm</span
+                  ><span><i class="status-dot waiting"></i> Đang chờ</span
+                  ><span><i class="status-dot blocked"></i> Bị chặn</span
+                  ><span><i class="status-dot done"></i> Hoàn thành</span
+                  ><span><i class="status-dot idle"></i> Rảnh</span>
+                </div>
+                <button class="office-command" id="officeNewMission">
+                  ＋ Giao nhiệm vụ cho công ty
+                </button>
+              </div>
+            </section>
+            <section
+              id="officeToolWindow"
+              class="office-tool-window"
+              aria-labelledby="officeToolTitle"
+              hidden
+            >
+              <div class="office-tool-header">
+                <h2 id="officeToolTitle">Công việc</h2>
+                <button
+                  id="closeOfficeTool"
+                  type="button"
+                  title="Đóng bảng công cụ"
+                  aria-label="Đóng bảng công cụ"
+                >
+                  ×
+                </button>
+              </div>
+              <div class="office-tool-content">
+                <section id="missionView" hidden>
+                  <div class="panel">
+                    <div class="panel-head">
+                      <h2>Kanban</h2>
+                      <label class="compact-label"
+                        ><input type="checkbox" id="blockedFilter" /> Chỉ bị chặn</label
+                      >
+                    </div>
+                    <div id="kanban" class="kanban"></div>
+                    <div id="delivery"></div>
+                  </div>
+                  <section class="panel activity">
+                    <div class="panel-head">
+                      <h2>Hoạt động</h2>
+                      <span class="live" id="activityStatus">● LIVE</span>
+                    </div>
+                    <div id="events"></div>
+                  </section>
+                </section>
+                <section id="swarmView" hidden>
+                  <div class="panel">
+                    <div class="panel-head">
+                      <div>
+                        <h2>Swarm</h2>
+                        <p class="muted">Luồng phụ thuộc và bàn giao của đội ngũ.</p>
+                      </div>
+                      <span class="pill">Task graph</span>
+                    </div>
+                    <div id="swarmGraph"></div>
+                    <h3>Luồng bàn giao & quyết định</h3>
+                    <div id="swarmEdges"></div>
+                  </div>
+                </section>
+                <section id="messagesView" hidden>
+                  <div class="panel messages-panel">
+                    <div class="panel-head">
+                      <div>
+                        <h2>Trao đổi nội bộ</h2>
+                        <p class="muted">Tin nhắn CEO và kết quả bàn giao từ các phiên thực thi.</p>
+                      </div>
+                    </div>
+                    <div class="chat-layout">
+                      <div id="channels" class="channels"></div>
+                      <div class="chat-main">
+                        <h3 id="channelTitle"></h3>
+                        <div id="chatFeed" class="chat-feed"></div>
+                        <form id="messageForm">
+                          <label for="messageText" class="muted">Nội dung gửi cho đội</label
+                          ><textarea
+                            id="messageText"
+                            maxlength="4000"
+                            rows="3"
+                            required
+                            placeholder="Gửi thông tin cho lượt chạy tiếp theo..."
+                          ></textarea>
+                          <div class="chat-controls">
+                            <label class="compact-label"
+                              ><input type="checkbox" id="decisionMessage" /> Quyết định thay đổi
+                              yêu cầu</label
+                            ><button class="primary" type="submit">Gửi</button>
+                          </div>
+                        </form>
+                        <p id="messageHint" class="muted"></p>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+                <section id="teamView" hidden>
+                  <div class="panel">
+                    <h2>Đội ngũ</h2>
+                    <div id="team" class="metrics"></div>
+                  </div>
+                </section>
+              </div>
+            </section>
+          </div>
+          <section class="panel inspector" id="inspector" aria-label="Chi tiết nhân viên">
+            <div class="panel-head">
+              <h2>Chi tiết</h2>
+              <button id="clearSelection" title="Bỏ chọn">×</button>
+            </div>
+            <div id="taskDetails"></div>
+          </section>
+        </div>
+      </div>
+    </main>
+    <dialog id="createDialog">
+      <form id="createForm">
+        <div class="panel-head">
+          <h2>Giao nhiệm vụ</h2>
+          <button type="button" id="closeDialog">✕</button>
+        </div>
+        <label for="projectDirectory">Thư mục project</label>
+        <div class="project-directory-field">
+          <input
+            id="projectDirectory"
+            name="project"
+            required
+            placeholder="Chọn hoặc nhập đường dẫn thư mục"
+          />
+          <button type="button" id="selectProjectFolder" aria-describedby="folderPickerStatus">
+            Chọn thư mục…
+          </button>
+        </div>
+        <p id="folderPickerStatus" class="form-help" role="status">
+          Chọn thư mục mã nguồn trực tiếp từ máy tính.
+        </p>
+        <label
+          >Mục tiêu<textarea
+            name="goal"
+            required
+            rows="4"
+            placeholder="Bạn muốn đội ngũ thực hiện điều gì?"
+          ></textarea>
+        </label>
+        <label>Ràng buộc<textarea name="constraints" rows="2"></textarea></label>
+        <button class="primary" type="submit">Lập kế hoạch</button>
+      </form>
+    </dialog>
+    <dialog id="actionDialog" aria-labelledby="actionDialogTitle">
+      <form id="actionForm">
+        <div class="panel-head">
+          <h2 id="actionDialogTitle"></h2>
+          <button type="button" id="closeActionDialog" aria-label="Đóng">×</button>
+        </div>
+        <p id="actionDialogDescription"></p>
+        <label id="actionFeedbackLabel"
+          >Nội dung<textarea id="actionFeedback" rows="4"></textarea>
+        </label>
+        <div class="dialog-actions">
+          <button type="button" id="cancelActionDialog">Hủy</button>
+          <button class="primary" type="submit" id="confirmActionDialog">Xác nhận</button>
+        </div>
+      </form>
+    </dialog>
+    <div id="toast" role="status"></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

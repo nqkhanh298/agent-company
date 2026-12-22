@@ -1,0 +1,379 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f4f6fa;
+  color: #192437;
+  font:
+    14px/1.5 'Segoe UI',
+    Arial,
+    sans-serif;
+  display: grid;
+  grid-template-columns: 235px 1fr;
+  min-height: 100vh;
+}
+aside {
+  background: #16243a;
+  color: #dce5f2;
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+.brand,
+.profile {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-weight: 650;
+}
+.logo,
+.avatar {
+  display: grid;
+  place-items: center;
+  background: #3774ee;
+  border-radius: 10px;
+  width: 40px;
+  height: 40px;
+  color: white;
+  font-size: 15px;
+}
+small {
+  display: block;
+  font-size: 11px;
+  color: #8fa1b9;
+  font-weight: 500;
+  letter-spacing: 0.6px;
+}
+.brand {
+  margin-bottom: 38px;
+}
+nav {
+  display: grid;
+  gap: 5px;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid #dce2eb;
+  background: white;
+  color: #26354b;
+  border-radius: 7px;
+  padding: 9px 13px;
+}
+button:hover {
+  filter: brightness(0.96);
+}
+nav button,
+#history button {
+  border: 0;
+  background: transparent;
+  color: #aab9ce;
+  text-align: left;
+  width: 100%;
+}
+nav button.selected,
+#history button.selected {
+  background: #2a3b56;
+  color: white;
+}
+nav button {
+  padding: 12px;
+}
+.side-label {
+  font-size: 11px;
+  color: #8597b2;
+  letter-spacing: 1.4px;
+  margin: 34px 9px 12px;
+}
+#history {
+  overflow: auto;
+}
+#history button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 2px 0;
+}
+.profile {
+  margin-top: auto;
+  padding-top: 20px;
+  border-top: 1px solid #344157;
+}
+.avatar {
+  background: #344963;
+}
+main {
+  min-width: 0;
+}
+header {
+  height: 66px;
+  background: #fff;
+  border-bottom: 1px solid #e1e6ee;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 30px;
+}
+.content {
+  padding: 30px;
+  max-width: 1700px;
+  margin: auto;
+}
+.heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 26px;
+}
+h1 {
+  font-size: 32px;
+  letter-spacing: -1px;
+  margin: 3px 0 5px;
+}
+h2 {
+  font-size: 16px;
+  margin: 0;
+}
+p {
+  margin: 5px 0;
+}
+.eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.9px;
+  color: #3266bb;
+}
+.muted {
+  color: #67758a;
+}
+.primary {
+  background: #3269dc;
+  color: #fff;
+  border-color: #3269dc;
+  font-weight: 600;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.metric,
+.panel {
+  background: white;
+  border: 1px solid #e0e5ed;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 2px 8px #26354b08;
+}
+.metric strong {
+  font-size: 29px;
+  display: block;
+  margin-top: 8px;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 18px;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+.pill {
+  background: #eaf0fa;
+  color: #315a9c;
+  border-radius: 20px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.kanban {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.column {
+  background: #f4f6fa;
+  min-height: 170px;
+  border-radius: 8px;
+  padding: 10px;
+}
+.column h3 {
+  font-size: 12px;
+  margin: 0 0 10px;
+  color: #53647b;
+}
+.task {
+  padding: 13px;
+  background: white;
+  border: 1px solid #dfe6ee;
+  border-radius: 8px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.task b {
+  display: block;
+  color: #2458a6;
+}
+.task p {
+  font-size: 12px;
+}
+.task details {
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.live {
+  color: #19805c;
+  font-size: 11px;
+  font-weight: bold;
+}
+.activity #events {
+  max-height: 650px;
+  overflow: auto;
+}
+.event {
+  border-left: 2px solid #dce5f2;
+  padding: 0 0 16px 12px;
+  margin-left: 5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.event b {
+  color: #325fa2;
+  display: block;
+}
+.event time {
+  color: #77869a;
+  font-size: 11px;
+}
+.delivery {
+  margin-top: 18px;
+  padding: 16px;
+  background: #eef7f2;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+dialog {
+  border: 1px solid #dbe2ec;
+  border-radius: 16px;
+  padding: 24px;
+  width: min(520px, 95vw);
+  box-shadow: 0 20px 70px #0003;
+}
+dialog::backdrop {
+  background: #14223888;
+}
+label {
+  display: block;
+  font-weight: 600;
+  margin: 14px 0;
+}
+input,
+textarea {
+  display: block;
+  width: 100%;
+  font: inherit;
+  border: 1px solid #cdd7e5;
+  border-radius: 7px;
+  padding: 10px;
+  margin-top: 5px;
+}
+textarea {
+  resize: vertical;
+}
+.form-row {
+  display: flex;
+  gap: 12px;
+}
+.form-row label {
+  flex: 1;
+}
+#toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: #16243a;
+  color: white;
+  padding: 12px;
+  border-radius: 8px;
+  max-width: 420px;
+  display: none;
+}
+@media (max-width: 1050px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .activity #events {
+    max-height: 300px;
+  }
+}
+@media (max-width: 700px) {
+  body {
+    grid-template-columns: 1fr;
+  }
+  aside {
+    position: static;
+    height: auto;
+  }
+  .brand {
+    margin-bottom: 10px;
+  }
+  .profile,
+  .side-label {
+    display: none;
+  }
+  .content {
+    padding: 16px;
+  }
+  .metrics {
+    grid-template-columns: 1fr;
+  }
+  .kanban {
+    grid-template-columns: 1fr;
+  }
+  .heading {
+    align-items: flex-start;
+  }
+  header {
+    padding: 0 16px;
+  }
+}
+.comparison {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 10px 0;
+}
+.comparison div {
+  min-width: 0;
+}
+.comparison pre {
+  background: #fff;
+  border: 1px solid #d8e4df;
+  padding: 10px;
+  max-height: 250px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.delivery summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin: 8px 0;
+}

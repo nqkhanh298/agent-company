@@ -1,0 +1,330 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { spawn } from 'node:child_process';
+import { createCompany } from '../src/company.js';
+import { createHttpServer } from '../src/http/http-server.js';
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function waitUntil(check, label) {
+  for (let i = 0; i < 100; i++) {
+    const result = await check();
+    if (result) return result;
+    await sleep(100);
+  }
+  throw new Error('Timed out: ' + label);
+}
+
+mkdirSync(resolve('data'), { recursive: true });
+const root = mkdtempSync(resolve('data', 'phase2-browser-'));
+const project = join(root, 'project');
+mkdirSync(project);
+writeFileSync(join(project, 'index.html'), '<button>Hi</button>');
+const company = createCompany(join(root, 'state'), async ({ prompt, cwd, readonly }) => {
+  if (prompt.includes('Acceptance demo')) {
+    if (!readonly) writeFileSync(join(cwd, 'index.html'), '<button>Accepted</button>');
+    return { answer: readonly ? 'PASS\nVerified' : 'Updated', usage: null };
+  }
+  throw new Error('Test blocker');
+});
+const mission = company.create({ project, goal: 'Change button color' });
+company.start(mission.id);
+await waitUntil(() => company.get(mission.id).status === 'Blocked', 'fixture blocked');
+const folderSelections = [];
+const folderPicker = {
+  async choose(initialPath) {
+    folderSelections.push(initialPath);
+    return folderSelections.length === 1 ? project : null;
+  }
+};
+const server = createHttpServer(company, resolve('public'), folderPicker);
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const origin = 'http://127.0.0.1:' + server.address().port;
+const profile = join(root, 'profile');
+const chrome =
+  process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const child = spawn(
+  chrome,
+  [
+    '--headless',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--window-size=1440,1000',
+    '--remote-debugging-port=0',
+    '--user-data-dir=' + profile,
+    origin
+  ],
+  { windowsHide: true, stdio: 'ignore' }
+);
+let socket;
+try {
+  const portFile = join(profile, 'DevToolsActivePort');
+  await waitUntil(() => existsSync(portFile), 'Chrome DevTools');
+  const port = readFileSync(portFile, 'utf8').split(/\r?\n/)[0];
+  const page = await waitUntil(
+    async () =>
+      (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(
+        (target) => target.type === 'page'
+      ),
+    'page'
+  );
+  socket = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener('open', resolve, { once: true });
+    socket.addEventListener('error', reject, { once: true });
+  });
+  let sequence = 0;
+  const pending = new Map();
+  socket.addEventListener('message', (event) => {
+    const response = JSON.parse(event.data);
+    const handler = pending.get(response.id);
+    if (!handler) return;
+    pending.delete(response.id);
+    if (response.error) handler.reject(new Error(response.error.message));
+    else handler.resolve(response.result);
+  });
+  function command(method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const id = ++sequence;
+      pending.set(id, { resolve, reject });
+      socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  async function evaluate(expression) {
+    const response = await command('Runtime.evaluate', {
+      expression,
+      returnByValue: true,
+      awaitPromise: true
+    });
+    if (response.exceptionDetails) throw new Error(JSON.stringify(response.exceptionDetails));
+    return response.result.value;
+  }
+  await waitUntil(
+    () =>
+      evaluate(
+        "document.body?.classList.contains('office-world-ready') && !document.body.classList.contains('office-loading') && !!document.querySelector('#officeMap [data-role=FE]')"
+      ),
+    '3D office rendered'
+  );
+  await command('Page.enable');
+  // Hold the 3D module request on reload to verify that a slow startup never exposes the old layout.
+  let pausedRequest;
+  const capturePausedRequest = (event) => {
+    const response = JSON.parse(event.data);
+    if (response.method === 'Fetch.requestPaused') pausedRequest = response.params.requestId;
+  };
+  socket.addEventListener('message', capturePausedRequest);
+  await command('Fetch.enable', {
+    patterns: [{ urlPattern: '*/js/office/scene.js', requestStage: 'Request' }]
+  });
+  await command('Page.reload', { ignoreCache: true });
+  await waitUntil(() => pausedRequest, '3D module request paused');
+  assert.equal(
+    await evaluate(
+      "document.body.classList.contains('office-loading') && getComputedStyle(document.querySelector('.navigation')).visibility === 'hidden' && getComputedStyle(document.querySelector('main')).visibility === 'hidden' && getComputedStyle(document.querySelector('#officeLoading')).display === 'flex'"
+    ),
+    true
+  );
+  await command('Fetch.continueRequest', { requestId: pausedRequest });
+  await command('Fetch.disable');
+  socket.removeEventListener('message', capturePausedRequest);
+  await waitUntil(
+    () =>
+      evaluate(
+        "document.body?.classList.contains('office-world-ready') && !document.body.classList.contains('office-loading') && document.querySelector('#officeMap [data-role=FE]')?.style.left !== undefined && !!document.querySelector('.office-camera-controls')"
+      ),
+    'first rendered frame revealed'
+  );
+  await sleep(500);
+  const idlePosition = await evaluate(
+    "document.querySelector('#officeMap [data-role=COO]').style.left"
+  );
+  await waitUntil(
+    () =>
+      evaluate(
+        `document.querySelector('#officeMap [data-role=COO]').style.left !== ${JSON.stringify(idlePosition)} && document.querySelector('#officeMap [data-role=COO]').textContent.includes('Đang rảnh')`
+      ),
+    'idle character activity'
+  );
+  const overview = await command('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(root, 'office-overview.png'), Buffer.from(overview.data, 'base64'));
+  const initialPosition = await evaluate(
+    "document.querySelector('#officeMap [data-role=FE]').style.left"
+  );
+  await evaluate('document.querySelector(\'[aria-label="Phóng to"]\').click()');
+  await waitUntil(
+    () =>
+      evaluate(
+        `document.querySelector('#officeMap [data-role=FE]').style.left !== ${JSON.stringify(initialPosition)}`
+      ),
+    'camera zoom'
+  );
+  await evaluate('document.querySelector(\'[aria-label="Về góc nhìn ban đầu"]\').click()');
+  await waitUntil(
+    () =>
+      evaluate(
+        `document.querySelector('#officeMap [data-role=FE]').style.left === ${JSON.stringify(initialPosition)}`
+      ),
+    'camera reset'
+  );
+  await evaluate('document.querySelector(\'[aria-label="Xoay góc nhìn"]\').click()');
+  await waitUntil(
+    () =>
+      evaluate(
+        `document.querySelector('#officeMap [data-role=FE]').style.left !== ${JSON.stringify(initialPosition)}`
+      ),
+    'camera rotation'
+  );
+  await evaluate('document.querySelector(\'[aria-label="Về góc nhìn ban đầu"]\').click()');
+  await evaluate("document.querySelector('#officeMap [data-role=FE]').click()");
+  assert.match(await evaluate("document.querySelector('#taskDetails').innerText"), /Test blocker/);
+  assert.match(await evaluate("document.querySelector('#taskDetails').innerText"), /Bị chặn/);
+  await command('Page.enable');
+  const screenshot = await command('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(root, 'office.png'), Buffer.from(screenshot.data, 'base64'));
+  await evaluate("window.originalOfficeCanvas = document.querySelector('#officeMap canvas')");
+  await evaluate("document.querySelector('#missionsNav').click()");
+  assert.equal(
+    await evaluate(
+      "!document.querySelector('#officeToolWindow').hidden && !document.querySelector('#officeView').hidden && document.querySelector('#officeMap canvas') === window.originalOfficeCanvas && document.querySelector('#officeMap canvas').clientWidth > 0"
+    ),
+    true
+  );
+  assert.equal(
+    await evaluate("document.querySelector('#kanban .is-selected [data-task]').dataset.task"),
+    'FE'
+  );
+  await sleep(200);
+  const toolScreenshot = await command('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(root, 'office-tool.png'), Buffer.from(toolScreenshot.data, 'base64'));
+  await evaluate("document.querySelector('#swarmNav').click()");
+  assert.equal(
+    await evaluate("document.querySelector('#swarmGraph .is-selected').dataset.task"),
+    'FE'
+  );
+  await evaluate("document.querySelector('#meetingOpen').click()");
+  assert.equal(
+    await evaluate(
+      "!document.querySelector('#messagesView').hidden && !document.querySelector('#officeView').hidden"
+    ),
+    true
+  );
+  await evaluate(
+    "document.querySelector('[data-channel=meeting]').click(); document.querySelector('#messageText').value='Use green'; document.querySelector('#decisionMessage').checked=true; document.querySelector('#messageForm').requestSubmit()"
+  );
+  await waitUntil(() => company.get(mission.id).decisionVersion === 1, 'CEO decision persisted');
+  await waitUntil(
+    () => evaluate("document.querySelector('#chatFeed').innerText.includes('Use green')"),
+    'chat refreshed'
+  );
+  assert.match(
+    await evaluate("document.querySelector('#decisionBadge').innerText"),
+    /v1 · Chờ áp dụng/
+  );
+  await evaluate("document.querySelector('#closeOfficeTool').click()");
+  assert.equal(await evaluate("document.querySelector('#officeToolWindow').hidden"), true);
+  await evaluate("document.querySelector('#directMessage').click()");
+  assert.match(await evaluate("document.querySelector('#channelTitle').innerText"), /FE/);
+  await evaluate(
+    "document.querySelector('#officeNav').click(); document.querySelector('#reduceMotion').checked=true; document.querySelector('#reduceMotion').dispatchEvent(new Event('change'))"
+  );
+  assert.equal(
+    await evaluate("document.documentElement.classList.contains('reduce-motion')"),
+    true
+  );
+  assert.equal(
+    await evaluate("document.querySelector('#officeMap .is-selected').dataset.task"),
+    'FE'
+  );
+  await command('Network.enable');
+  await command('Network.emulateNetworkConditions', {
+    offline: true,
+    latency: 0,
+    downloadThroughput: 0,
+    uploadThroughput: 0
+  });
+  await waitUntil(
+    () => evaluate("document.querySelector('#connection').innerText.includes('Mất kết nối')"),
+    'offline'
+  );
+  assert.match(
+    await evaluate("document.querySelector('#officeMap .is-selected').innerText"),
+    /Chưa xác định/
+  );
+  await command('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1
+  });
+  await waitUntil(
+    () => evaluate("document.querySelector('#connection').innerText.includes('Local')"),
+    'reconnect'
+  );
+  assert.match(
+    await evaluate("document.querySelector('#officeMap .is-selected').innerText"),
+    /Bị chặn/
+  );
+  await evaluate("document.querySelector('#ceoDesk').click()");
+  assert.equal(await evaluate("document.querySelector('#createDialog').open"), true);
+  await evaluate("document.querySelector('#selectProjectFolder').click()");
+  await waitUntil(
+    () =>
+      evaluate(`document.querySelector('#projectDirectory').value === ${JSON.stringify(project)}`),
+    'folder selected through picker'
+  );
+  await evaluate("document.querySelector('#selectProjectFolder').click()");
+  await waitUntil(
+    () => evaluate("document.querySelector('#folderPickerStatus').innerText.includes('Đã hủy')"),
+    'folder selection cancelled'
+  );
+  assert.equal(await evaluate("document.querySelector('#projectDirectory').value"), project);
+  assert.deepEqual(folderSelections, ['', project]);
+  await evaluate(
+    `document.querySelector('#createForm [name=project]').value = ${JSON.stringify(project)}; document.querySelector('#createForm [name=goal]').value='Acceptance demo button'; document.querySelector('#createForm').requestSubmit()`
+  );
+  const demo = await waitUntil(
+    () => company.list().find((item) => item.goal === 'Acceptance demo button'),
+    'CEO mission created'
+  );
+  await waitUntil(
+    () => evaluate("document.querySelector('#actions button')?.innerText.includes('Duyệt')"),
+    'start action visible'
+  );
+  await evaluate("document.querySelector('#actions button').click()");
+  await waitUntil(() => company.get(demo.id).status === 'Acceptance', 'acceptance ready');
+  await waitUntil(
+    () => evaluate("document.querySelector('#actions button')?.innerText.includes('Nghiệm thu')"),
+    'approve visible'
+  );
+  await evaluate("document.querySelector('#actions button').click()");
+  assert.equal(
+    await evaluate(
+      "document.querySelector('#actionDialog').open && !document.querySelector('#officeView').hidden"
+    ),
+    true
+  );
+  await evaluate("document.querySelector('#actionForm').requestSubmit()");
+  await waitUntil(
+    () => company.get(demo.id).status === 'Accepted',
+    'approval through office dialog'
+  );
+  assert.equal(readFileSync(join(project, 'index.html'), 'utf8'), '<button>Accepted</button>');
+  assert.equal(
+    await evaluate(
+      "document.querySelector('#officeMap canvas') === window.originalOfficeCanvas && !document.querySelector('#officeView').hidden"
+    ),
+    true
+  );
+  console.log(
+    'Phase 2 browser acceptance passed: Office/Kanban/Swarm selection, decision, offline/reconnect, reduced motion.'
+  );
+  console.log('Screenshot:', join(root, 'office.png'));
+} finally {
+  socket?.close();
+  child.kill();
+  server.close();
+  company.close();
+}

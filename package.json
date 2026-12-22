@@ -1,0 +1,21 @@
+{
+  "name": "agent-company",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test tests/company.test.js tests/phase2.test.js",
+    "format": "prettier --write src public tests package.json",
+    "format:check": "prettier --check src public tests package.json",
+    "smoke:real": "node tests/smoke-real.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "prettier": "3.7.4"
+  },
+  "dependencies": {
+    "three": "^0.180.0"
+  }
+}

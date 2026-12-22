@@ -1,0 +1,56 @@
+import { createServer } from 'node:http';
+import { resolve } from 'node:path';
+import { MissionController } from './mission-controller.js';
+import { ProjectController } from './project-controller.js';
+import { WindowsFolderPicker } from '../infrastructure/workspace/windows-folder-picker.js';
+import { serveStaticFile } from './static-files.js';
+import { sendJson, readJsonBody, isSameOrigin, hasJsonContentType } from './http-response.js';
+
+const MISSION_LIST_PATH = '/api/missions';
+const MISSION_ACTION_PATTERN = /^\/api\/missions\/([\w-]+)\/action$/;
+const MISSION_MESSAGE_PATTERN = /^\/api\/missions\/([\w-]+)\/messages$/;
+
+export function createHttpServer(
+  company,
+  publicDirectory = resolve('public'),
+  folderPicker = new WindowsFolderPicker()
+) {
+  const controller = new MissionController(company);
+  const projectController = new ProjectController(folderPicker);
+
+  return createServer(async (request, response) => {
+    try {
+      const { pathname } = new URL(request.url, 'http://localhost');
+
+      if (request.method === 'GET') {
+        if (pathname === MISSION_LIST_PATH) return controller.list(response);
+        return serveStaticFile(response, pathname, publicDirectory);
+      }
+
+      if (request.method !== 'POST') {
+        return sendJson(response, 405, { error: 'Method not allowed' });
+      }
+      if (!isSameOrigin(request)) {
+        return sendJson(response, 403, { error: 'Invalid origin' });
+      }
+      if (!hasJsonContentType(request)) {
+        return sendJson(response, 415, { error: 'JSON required' });
+      }
+
+      const input = await readJsonBody(request);
+
+      if (pathname === '/api/projects/select-folder')
+        return await projectController.selectFolder(response, input);
+      if (pathname === MISSION_LIST_PATH) return controller.create(response, input);
+
+      const match = pathname.match(MISSION_ACTION_PATTERN);
+      if (match) return controller.action(response, match[1], input);
+      const messageMatch = pathname.match(MISSION_MESSAGE_PATTERN);
+      if (messageMatch) return controller.communicate(response, messageMatch[1], input);
+
+      return sendJson(response, 404, { error: 'Not found' });
+    } catch (error) {
+      return sendJson(response, 400, { error: error.message });
+    }
+  });
+}
