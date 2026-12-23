@@ -8,6 +8,7 @@ import { MissionService } from './application/mission-service.js';
 import { StudioRepository } from './infrastructure/persistence/studio-repository.js';
 import { StudioService } from './application/studio-service.js';
 import { CompanyDispatcher } from './application/company-dispatcher.js';
+import { AgentMailbox } from './application/agent-mailbox.js';
 
 export { agents } from './domain/agents.js';
 export { plan, validate } from './domain/swarm-plan.js';
@@ -21,9 +22,10 @@ function createDependencies(directory, runtime) {
   const workspace = new MissionWorkspace(directory);
   const events = new MissionEvents(repository);
   const studio = new StudioService(new StudioRepository(repository.database), repository);
-  const taskRunner = new TaskRunner({ workspace, runtime, events, studio });
+  const mailbox = new AgentMailbox(events);
+  const taskRunner = new TaskRunner({ workspace, runtime, events, studio, mailbox });
   const dispatcher = new CompanyDispatcher();
-  const scheduler = new MissionScheduler({ taskRunner, workspace, events, dispatcher });
+  const scheduler = new MissionScheduler({ taskRunner, workspace, events, dispatcher, mailbox });
 
   return { repository, workspace, events, scheduler, studio, dispatcher };
 }

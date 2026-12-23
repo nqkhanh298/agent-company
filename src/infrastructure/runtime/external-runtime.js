@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, delimiter, extname, join, resolve } from 'node:path';
 import { stopProcess, buildEnvironment } from './codex-runtime.js';
+import { openMailboxBridge } from './mailbox-bridge.js';
 
 const packages = { claude: '@anthropic-ai/claude-code', gemini: '@google/gemini-cli' };
 
@@ -29,7 +30,7 @@ function executable(runtime) {
   );
 }
 
-export function externalArguments(runtime, { readonly, model }) {
+export function externalArguments(runtime, { readonly, model }, bridge = null) {
   const modelArgs = model ? ['--model', model] : [];
   if (runtime === 'claude') {
     return [
@@ -40,9 +41,10 @@ export function externalArguments(runtime, { readonly, model }) {
       '--restricted',
       '--strict-mcp-config',
       '--mcp-config',
-      '{"mcpServers":{}}',
-      '--disallowedTools',
-      'mcp__*',
+      JSON.stringify({
+        mcpServers: bridge ? { agent_company: { command: bridge.command, args: bridge.args } } : {}
+      }),
+      ...(bridge ? ['--allowedTools', 'mcp__agent_company__*'] : ['--disallowedTools', 'mcp__*']),
       '--tools',
       readonly ? 'Read,Glob,Grep' : 'Read,Glob,Grep,Edit,Write',
       '--permission-mode',
@@ -110,80 +112,88 @@ export function parseExternalResult(runtime, result) {
   };
 }
 
-export function executeExternal(runtime, options) {
-  return new Promise((resolveResult, reject) => {
-    if (options.signal?.aborted) return reject(new Error('Run cancelled'));
-    const binary = executable(runtime);
-    const extension = extname(binary).toLowerCase();
-    if (['.cmd', '.bat', '.ps1'].includes(extension)) {
-      return reject(
-        new Error('Configure the native executable or npm package JavaScript entry point')
-      );
-    }
-    const script = ['.js', '.mjs', '.cjs'].includes(extension);
-    const command = script ? process.execPath : binary;
-    const args = [...(script ? [binary] : []), ...externalArguments(runtime, options)];
-    const child = spawn(command, args, {
-      cwd: options.cwd,
-      env: buildEnvironment(),
-      windowsHide: true,
-      stdio: ['pipe', 'pipe', 'pipe']
-    });
-    let stdout = '';
-    let cancelled = false;
-    const stop = () => {
-      cancelled = true;
-      stopProcess(child);
-    };
-    const cleanup = () => options.signal?.removeEventListener('abort', stop);
-    options.signal?.addEventListener('abort', stop, { once: true });
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.resume();
-    child.stdin.on('error', () => {});
-    child.stdin.end(options.prompt);
-    options.onEvent({ type: 'runtime.started', item: runtime });
-    child.once('error', (error) => {
-      cleanup();
-      reject(error);
-    });
-    child.once('close', (code) => {
-      cleanup();
-      if (cancelled) return reject(new Error('Run cancelled'));
-      let result;
-      try {
-        result = parseExternalResult(runtime, JSON.parse(stdout));
-      } catch {
-        return reject(new Error(runtime + ' returned no valid JSON result (exit ' + code + ')'));
-      }
-      options.onEvent({
-        type: 'runtime.completed',
-        item: runtime,
-        usage: result.usage,
-        providerCost: result.providerCost
-      });
-      if (
-        code !== 0 ||
-        result.failed ||
-        typeof result.answer !== 'string' ||
-        !result.answer.trim()
-      ) {
+export async function executeExternal(runtime, options) {
+  const bridge =
+    runtime === 'claude' && options.communication
+      ? await openMailboxBridge(options.communication)
+      : null;
+  try {
+    return await new Promise((resolveResult, reject) => {
+      if (options.signal?.aborted) return reject(new Error('Run cancelled'));
+      const binary = executable(runtime);
+      const extension = extname(binary).toLowerCase();
+      if (['.cmd', '.bat', '.ps1'].includes(extension)) {
         return reject(
-          new Error(
-            runtime +
-              ' failed (exit ' +
-              code +
-              '). Check CLI login, version, and sandbox configuration.'
-          )
+          new Error('Configure the native executable or npm package JavaScript entry point')
         );
       }
-      resolveResult({
-        answer: result.answer,
-        usage: result.usage,
-        providerCost: result.providerCost
+      const script = ['.js', '.mjs', '.cjs'].includes(extension);
+      const command = script ? process.execPath : binary;
+      const args = [...(script ? [binary] : []), ...externalArguments(runtime, options, bridge)];
+      const child = spawn(command, args, {
+        cwd: options.cwd,
+        env: buildEnvironment(),
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'pipe']
+      });
+      let stdout = '';
+      let cancelled = false;
+      const stop = () => {
+        cancelled = true;
+        stopProcess(child);
+      };
+      const cleanup = () => options.signal?.removeEventListener('abort', stop);
+      options.signal?.addEventListener('abort', stop, { once: true });
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => {
+        stdout += chunk;
+      });
+      child.stderr.resume();
+      child.stdin.on('error', () => {});
+      child.stdin.end(options.prompt);
+      options.onEvent({ type: 'runtime.started', item: runtime });
+      child.once('error', (error) => {
+        cleanup();
+        reject(error);
+      });
+      child.once('close', (code) => {
+        cleanup();
+        if (cancelled) return reject(new Error('Run cancelled'));
+        let result;
+        try {
+          result = parseExternalResult(runtime, JSON.parse(stdout));
+        } catch {
+          return reject(new Error(runtime + ' returned no valid JSON result (exit ' + code + ')'));
+        }
+        options.onEvent({
+          type: 'runtime.completed',
+          item: runtime,
+          usage: result.usage,
+          providerCost: result.providerCost
+        });
+        if (
+          code !== 0 ||
+          result.failed ||
+          typeof result.answer !== 'string' ||
+          !result.answer.trim()
+        ) {
+          return reject(
+            new Error(
+              runtime +
+                ' failed (exit ' +
+                code +
+                '). Check CLI login, version, and sandbox configuration.'
+            )
+          );
+        }
+        resolveResult({
+          answer: result.answer,
+          usage: result.usage,
+          providerCost: result.providerCost
+        });
       });
     });
-  });
+  } finally {
+    bridge?.close();
+  }
 }

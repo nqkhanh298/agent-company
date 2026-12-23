@@ -20,16 +20,25 @@ const root = mkdtempSync(resolve('data', 'phase2-browser-'));
 const project = join(root, 'project');
 mkdirSync(project);
 writeFileSync(join(project, 'index.html'), '<button>Hi</button>');
-const company = createCompany(join(root, 'state'), async ({ prompt, cwd, readonly }) => {
-  if (prompt.includes('Acceptance demo')) {
-    if (!readonly) writeFileSync(join(cwd, 'index.html'), '<button>Accepted</button>');
-    return {
-      answer: readonly ? 'PASS\nVerified' : 'Updated',
-      usage: { input_tokens: 100, cached_input_tokens: 20, output_tokens: 50 }
-    };
+const company = createCompany(
+  join(root, 'state'),
+  async ({ prompt, cwd, readonly, communication }) => {
+    if (prompt.includes('Acceptance demo')) {
+      if (!readonly) writeFileSync(join(cwd, 'index.html'), '<button>Accepted</button>');
+      if (!readonly)
+        communication.call('send_message', {
+          to: 'Reviewer',
+          kind: 'note',
+          text: '**Checkout ready**'
+        });
+      return {
+        answer: readonly ? 'PASS\nVerified' : 'Updated',
+        usage: { input_tokens: 100, cached_input_tokens: 20, output_tokens: 50 }
+      };
+    }
+    throw new Error('Test blocker');
   }
-  throw new Error('Test blocker');
-});
+);
 const mission = company.create({ project, goal: 'Change button color' });
 company.start(mission.id);
 await waitUntil(() => company.get(mission.id).status === 'Blocked', 'fixture blocked');
@@ -357,6 +366,17 @@ try {
     'approval through office dialog'
   );
   assert.equal(readFileSync(join(project, 'index.html'), 'utf8'), '<button>Accepted</button>');
+  await evaluate(
+    "document.querySelector('#messagesNav').click(); document.querySelector('[data-channel=agents]').click()"
+  );
+  await waitUntil(
+    () =>
+      evaluate(
+        "document.querySelector('.agent-conversation strong')?.textContent === 'Checkout ready' && document.querySelector('#messageForm').hidden"
+      ),
+    'agent conversation rendered'
+  );
+  await evaluate("document.querySelector('#closeOfficeTool').click()");
   await evaluate("document.querySelector('#teamNav').click()");
   await waitUntil(
     () => evaluate("!!document.querySelector('#profileForm')"),

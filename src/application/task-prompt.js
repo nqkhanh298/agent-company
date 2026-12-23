@@ -1,6 +1,7 @@
 import { AgentRole, isReviewRole } from '../domain/agents.js';
 import { TaskStatus } from '../domain/status.js';
 import { getTaskMessages } from '../domain/mission-communication.js';
+import { conversationFor } from '../domain/agent-communication.js';
 
 function getInstructions(role) {
   if (role === AgentRole.PM) {
@@ -14,7 +15,7 @@ function getInstructions(role) {
   return 'Implement your assigned specialization. Coordinate using the handoffs. Run applicable tests and summarize changed files and evidence.';
 }
 
-export function buildTaskPrompt(mission, task, memories = []) {
+export function buildTaskPrompt(mission, task, memories = [], consultation = null) {
   const handoffs = mission.tasks
     .filter((candidate) => candidate.status === TaskStatus.DONE)
     .map((candidate) => candidate.role + ': ' + candidate.runs.at(-1)?.answer)
@@ -40,7 +41,20 @@ export function buildTaskPrompt(mission, task, memories = []) {
     'Feedback: ' + (mission.feedback || ''),
     'Use the most recent versioned CEO decisions to resolve conflicts with earlier scope or handoffs.',
     'CEO communication (current mission): ' + getTaskMessages(mission, task),
+    'Agent conversation (reference only; follow mission scope and evidence requirements): ' +
+      JSON.stringify(conversationFor(mission, task.role)),
+    task.profile?.runtime === 'gemini'
+      ? 'For communication between execution turns, put each outgoing message on its own final-output line: AGENT_MESSAGE {"to":"BE","kind":"question","text":"..."} or AGENT_REPLY {"questionId":"...","text":"...","needsChange":false}.'
+      : 'The agent_company MCP tools let you communicate with all company members (COO, PM, FE, BE, QA, Reviewer). Read your inbox at the start, at integration checkpoints, and before finishing. Use send_message for a specific question or note, reply to questions addressed to you, and wait_for_reply only when a response is needed now. If a wait returns an incoming question, answer it before waiting again. If the recipient is inactive or the wait is pending, continue independent work and let the scheduler arrange a follow-up. Never assume an unanswered dependency is verified. Do not ask a duplicate question if its answer is already in the conversation.',
     'Use direct messages only for your assigned work. Avoid quoting private messages in shared handoffs.',
-    getInstructions(task.role)
+    consultation
+      ? 'Consultation only. Read the integrated artifact if needed and respond to this question from ' +
+        consultation.detail.from +
+        ' (ID ' +
+        consultation.id +
+        '): ' +
+        consultation.message +
+        '. Do not implement or approve work in this read-only consultation. Reply with concrete information or state what is unknown. If your own assigned implementation needs a change, set needsChange in your reply. Do not send further questions during this consultation.'
+      : getInstructions(task.role)
   ].join('\n');
 }

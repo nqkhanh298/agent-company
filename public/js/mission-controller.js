@@ -85,7 +85,7 @@ export class MissionController {
       .querySelectorAll('button')
       .forEach((button) => (button.disabled = !store.connected));
     byId('messageForm').querySelector('button[type=submit]').disabled =
-      !store.connected || !store.selectedMission;
+      !store.connected || !store.selectedMission || store.channel === 'agents';
   }
 
   renderOfficeScene() {

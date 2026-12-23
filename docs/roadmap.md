@@ -10,6 +10,8 @@ Phase 3 adds specialist profile configuration, four memory scopes, run-level usa
 
 ## Open work
 
+- [x] Mission-scoped communication for all six company roles. The default suite verifies live mailbox delivery, deferred consultations, and MCP transport with fixtures. See [Agent communication](agent-communication.md).
+
 - [ ] Add a supported workflow for QA evidence from outside sandboxed agent sessions. A real Snake mission passed Node checks and a separate browser harness, yet remained blocked because the Codex QA sandbox denied loopback with `EACCES`. Record evidence against the exact integrated artifact and enable a subsequent independent review. Keep mission acceptance explicit. The local Snake snapshot and harness are not part of the repository.
 - [x] Phase 3. Agent Studio, persistent scoped memory, usage and cost reporting, and event replay. See [Phase 3 guide](phase3.md).
 - [x] Phase 4. Multiple active projects, scheduling, more autonomy controls, additional runtimes, and team templates. See [Phase 4 guide](phase4.md). The 24-test suite and Chrome acceptance harness passed. Live Claude Code and Gemini CLI account integration remains to be verified on a machine with both installed.

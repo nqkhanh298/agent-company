@@ -56,6 +56,27 @@ export class OfficeActivities {
 
   animateEvents(missionId, events) {
     for (const event of events) {
+      if (event.type === 'agent.communication') {
+        const stationFor = (role) =>
+          this.stations.find(
+            (station) =>
+              station.role === role &&
+              (station.data?.missionId === missionId || station.data?.tone === 'idle')
+          );
+        const sender = stationFor(event.detail.from);
+        const recipient = stationFor(event.detail.to);
+        if (sender && recipient)
+          this.assign(
+            [sender, recipient],
+            {
+              label: 'Đang trao đổi',
+              pose: 'talk',
+              spots: MEETING_SPOTS
+            },
+            true
+          );
+        continue;
+      }
       const channel = event.detail?.channel;
       const directMessage = event.type === 'communication.message' && channel?.startsWith('dm:');
       if (event.type !== 'run.started' && !directMessage) continue;

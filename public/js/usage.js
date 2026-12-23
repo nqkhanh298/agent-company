@@ -1,7 +1,7 @@
 export function summarizeUsage(missions) {
   const rows = [];
   for (const mission of missions) {
-    for (const task of mission.tasks) {
+    for (const task of [...mission.tasks, ...(mission.collaborations || [])]) {
       for (const run of task.runs) {
         const usage = run.usage;
         const measured =

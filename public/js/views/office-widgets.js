@@ -32,7 +32,9 @@ const ACTION_BUTTONS = {
 function renderSummary(mission, tasks) {
   byId('summary').hidden = !mission;
   const done = tasks.filter((task) => task.status === 'Done').length;
-  const running = tasks.filter((task) => task.status === 'Working').length;
+  const running = [...tasks, ...(mission?.collaborations || [])].filter(
+    (task) => task.status === 'Working'
+  ).length;
   const progress = tasks.length ? Math.round((done / tasks.length) * 100) + '%' : '—';
 
   const metrics = [

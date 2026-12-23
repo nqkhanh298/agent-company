@@ -7,8 +7,9 @@ export class MissionEvents {
   }
 
   record(mission, type, message, details = {}) {
-    appendEvent(mission, type, message, details);
+    const event = appendEvent(mission, type, message, details);
     // Persist the state and its event together in the existing SQLite record.
     this.repository.save(mission);
+    return event;
   }
 }

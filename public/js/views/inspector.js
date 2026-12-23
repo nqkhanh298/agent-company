@@ -6,6 +6,7 @@ export function renderInspector(store, onMessage, onPanel, onStudio) {
   const task = store.selectedTask;
   const mission = store.selectedMission;
   const role = task?.role || store.selectedAgent;
+  const consultation = mission?.collaborations?.filter((item) => item.role === role).at(-1);
   const profile = store.agents.find((agent) => agent[0] === role);
 
   if (!role) {
@@ -17,13 +18,18 @@ export function renderInspector(store, onMessage, onPanel, onStudio) {
     role === 'COO' && store.connected && ['Running', 'Cancelling'].includes(mission?.status);
   const { label, tone } = coordinating
     ? { label: 'Điều phối', tone: 'working' }
-    : taskStatus(task, store.connected);
+    : taskStatus(consultation?.status === 'Working' ? consultation : task, store.connected);
   const events =
     mission?.events
-      .filter((event) => event.taskId === task?.id && task)
+      .filter(
+        (event) =>
+          event.taskId === role ||
+          (event.type === 'agent.communication' && event.detail?.to === role)
+      )
       .slice(-12)
       .reverse() || [];
-  const run = task?.runs.at(-1);
+  const run =
+    consultation?.status === 'Working' || !task ? consultation?.runs.at(-1) : task.runs.at(-1);
   const selectedEvent = mission?.events.find((event) => event.id === store.selectedEventId);
   const reason = task ? taskReason(mission, task) : 'Chưa được phân công trong mission này.';
   byId('taskDetails').innerHTML =
@@ -34,6 +40,7 @@ export function renderInspector(store, onMessage, onPanel, onStudio) {
     <h3>File thay đổi</h3><p>${escapeHtml(run?.files?.join(', ') || '—')}</p>
     <h3>Kết quả gần nhất</h3><div class="run-evidence">${renderMarkdown(run?.answer || 'Chưa có kết quả')}</div>
     <div class="inspector-tools">
+      ${mission ? '<button id="agentConversation">Agent trao đổi</button>' : ''}
       ${role !== 'COO' ? '<button id="agentStudio">Agent Studio</button>' : ''}
       ${task ? '<button id="directMessage">Nhắn tin riêng</button><button id="taskSwarm">Luồng phụ thuộc</button>' : ''}
       ${role === 'COO' ? '<button id="cooTasks">Kế hoạch & bàn giao</button>' : ''}
@@ -52,4 +59,5 @@ export function renderInspector(store, onMessage, onPanel, onStudio) {
   if (task) byId('taskSwarm').onclick = () => onPanel('swarm');
   if (role === 'COO') byId('cooTasks').onclick = () => onPanel('management');
   if (role !== 'COO') byId('agentStudio').onclick = () => onStudio(role);
+  if (mission) byId('agentConversation').onclick = () => onMessage('agents');
 }

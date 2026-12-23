@@ -139,7 +139,7 @@ export function startMission(mission) {
 /** @param {Mission} mission */
 export function interruptMission(mission) {
   mission.status = MissionStatus.PAUSED;
-  for (const task of mission.tasks) {
+  for (const task of [...mission.tasks, ...(mission.collaborations || [])]) {
     if (task.status !== TaskStatus.WORKING) continue;
     task.status = TaskStatus.BLOCKED;
 

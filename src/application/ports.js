@@ -47,6 +47,7 @@
  * @property {boolean} readonly
  * @property {string} [model] Optional model override.
  * @property {string} [runtime] Selected CLI adapter.
+ * @property {{call: (name: string, args?: object) => unknown}} [communication] Run-scoped mailbox capability.
  * @property {AbortSignal} signal
  * @property {(event: RuntimeEvent) => void} onEvent
  */

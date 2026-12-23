@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test tests/company.test.js tests/phase2.test.js tests/phase3.test.js tests/phase4.test.js",
+    "test": "node --test tests/company.test.js tests/phase2.test.js tests/phase3.test.js tests/phase4.test.js tests/agent-communication.test.js",
     "format": "prettier --write src public tests package.json",
     "format:check": "prettier --check src public tests package.json",
     "smoke:real": "node tests/smoke-real.mjs"

@@ -1,6 +1,7 @@
 import { MissionStatus, TaskStatus } from '../domain/status.js';
 import { AgentRole } from '../domain/agents.js';
 import { applyPendingDecision } from '../domain/mission-communication.js';
+import { pendingQuestions } from '../domain/agent-communication.js';
 
 const MAX_PARALLEL_RUNS = 2;
 
@@ -11,11 +12,12 @@ export class MissionScheduler {
    * @param {import('./ports.js').MissionWorkspacePort} dependencies.workspace
    * @param {import('./mission-events.js').MissionEvents} dependencies.events
    */
-  constructor({ taskRunner, workspace, events, dispatcher }) {
+  constructor({ taskRunner, workspace, events, dispatcher, mailbox }) {
     this.taskRunner = taskRunner;
     this.workspace = workspace;
     this.events = events;
     this.dispatcher = dispatcher;
+    this.mailbox = mailbox;
   }
 
   async execute(mission, signal) {
@@ -30,6 +32,8 @@ export class MissionScheduler {
           }
         );
       }
+      await this.resolveConversations(mission, signal);
+      if (signal.aborted) break;
       const pending = mission.tasks.filter((task) => task.status !== TaskStatus.DONE);
 
       if (pending.length === 0) {
@@ -58,12 +62,26 @@ export class MissionScheduler {
       if (failures.length > 0) {
         throw new Error(failures.map((result) => result.reason.message).join(' | '));
       }
+      await this.resolveConversations(mission, signal);
+      if (signal.aborted) break;
 
       const rejected = ready.find((task) => task.status === TaskStatus.REVIEW);
       if (rejected) this.scheduleRepair(mission, rejected);
     }
 
     throw new Error('Cancelled');
+  }
+
+  async resolveConversations(mission, signal) {
+    for (const question of pendingQuestions(mission)) {
+      if (signal.aborted) return;
+      if (!pendingQuestions(mission).some(({ id }) => id === question.id)) continue;
+      const member = { id: question.detail.to, role: question.detail.to };
+      await this.dispatcher.run(mission, member, signal, () =>
+        this.taskRunner.consult(mission, question, signal)
+      );
+    }
+    this.mailbox.applyReplies(mission);
   }
 
   getReadyTasks(mission, pending) {

@@ -4,6 +4,8 @@ import { renderMarkdown, markdownPreview } from '../markdown.js';
 function channelEvents(mission, channel) {
   const taskId = channel.startsWith('dm:') ? channel.slice(3) : null;
   return mission.events.filter((event) => {
+    if (channel === 'agents') return event.type === 'agent.communication';
+    if (event.type === 'agent.communication') return false;
     if (event.type.startsWith('communication.')) return event.detail?.channel === channel;
     if (channel === 'meeting')
       return (
@@ -32,6 +34,7 @@ export function renderMessages(store, onChannel) {
   const channels = [
     ['project', '# Dự án'],
     ['meeting', '# Phòng họp'],
+    ['agents', '# Agent trao đổi'],
     ...(mission?.tasks || []).map((task) => ['dm:' + task.id, '↳ ' + task.role])
   ];
   if (!channels.some(([id]) => id === store.channel)) store.channel = 'project';
@@ -63,6 +66,22 @@ export function renderMessages(store, onChannel) {
   feed.innerHTML =
     events
       .map((event) => {
+        if (event.type === 'agent.communication') {
+          const { from, to, kind, replyTo, needsChange } = event.detail;
+          const question = mission.events.find(({ id }) => id === replyTo);
+          const answered = mission.events.some(
+            (item) => item.type === 'agent.communication' && item.detail.replyTo === event.id
+          );
+          const label =
+            kind === 'question'
+              ? answered
+                ? 'Đã trả lời'
+                : 'Chờ trả lời'
+              : kind === 'reply'
+                ? 'Phản hồi'
+                : 'Tin nhắn';
+          return `<article class="chat-message agent-conversation"><div class="chat-message-heading"><b>${escapeHtml(from + ' → ' + to)}</b><small>${escapeHtml(new Date(event.time).toLocaleTimeString())}</small></div><span class="pill">${label}</span>${question ? `<p class="form-help">Hỏi: ${escapeHtml(markdownPreview(question.message))}</p>` : ''}${renderMarkdown(event.message)}${needsChange ? '<p class="muted">Yêu cầu cập nhật phần triển khai</p>' : ''}</article>`;
+        }
         const author =
           event.detail?.author ||
           event.taskId ||
@@ -75,7 +94,8 @@ export function renderMessages(store, onChannel) {
       })
       .join('') || '<p class="muted">Chưa có trao đổi trong kênh này.</p>';
   if (nearBottom) feed.scrollTop = feed.scrollHeight;
-  byId('messageText').disabled = !mission;
+  byId('messageForm').hidden = store.channel === 'agents';
+  byId('messageText').disabled = !mission || store.channel === 'agents';
   byId('messageForm').querySelector('button[type=submit]').disabled = !mission;
   const decision = byId('decisionMessage');
   decision.disabled =
@@ -84,7 +104,9 @@ export function renderMessages(store, onChannel) {
     ['Accepted', 'Cancelled', 'Cancelling'].includes(mission.status);
   if (decision.disabled) decision.checked = false;
   byId('messageHint').textContent =
-    'Tin nhắn mới thuộc mission đang chọn và được đưa vào prompt của lượt chạy phù hợp tiếp theo. Quyết định được áp dụng khi nhóm tác vụ đang chạy kết thúc.';
+    store.channel === 'agents'
+      ? 'Trao đổi thực tế giữa các thành viên trong mission đang chọn. Câu hỏi chờ được chuyển đến người nhận khi có lượt xử lý.'
+      : 'Tin nhắn mới thuộc mission đang chọn và được đưa vào prompt của lượt chạy phù hợp tiếp theo. Quyết định được áp dụng khi nhóm tác vụ đang chạy kết thúc.';
 }
 
 export function renderNotices(store, onTask, onAction) {
@@ -128,5 +150,7 @@ export function renderNotices(store, onTask, onAction) {
   );
   if (!notices.length) byId('notices').textContent = 'Không có yêu cầu cần xử lý.';
   byId('messageCount').textContent =
-    mission?.events.filter((event) => event.type.startsWith('communication.')).length || '';
+    mission?.events.filter(
+      (event) => event.type.startsWith('communication.') || event.type === 'agent.communication'
+    ).length || '';
 }

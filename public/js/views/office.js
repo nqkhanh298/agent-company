@@ -14,10 +14,17 @@ export function officeAssignment(store, role) {
   const assigned = store.missions.find(
     (mission) =>
       ['Running', 'Cancelling'].includes(mission.status) &&
-      (role === 'COO' || agentTask(mission, role)?.status === 'Working')
+      (role === 'COO' ||
+        agentTask(mission, role)?.status === 'Working' ||
+        mission.collaborations?.some((task) => task.role === role && task.status === 'Working'))
   );
   const mission = assigned || selected;
-  return { mission, task: agentTask(mission, role) };
+  return {
+    mission,
+    task:
+      mission?.collaborations?.find((task) => task.role === role && task.status === 'Working') ||
+      agentTask(mission, role)
+  };
 }
 
 function renderDesk(role, store) {
