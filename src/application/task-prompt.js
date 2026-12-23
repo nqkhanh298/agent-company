@@ -14,7 +14,7 @@ function getInstructions(role) {
   return 'Implement your assigned specialization. Coordinate using the handoffs. Run applicable tests and summarize changed files and evidence.';
 }
 
-export function buildTaskPrompt(mission, task) {
+export function buildTaskPrompt(mission, task, memories = []) {
   const handoffs = mission.tasks
     .filter((candidate) => candidate.status === TaskStatus.DONE)
     .map((candidate) => candidate.role + ': ' + candidate.runs.at(-1)?.answer)
@@ -27,7 +27,15 @@ export function buildTaskPrompt(mission, task) {
     'Mission: ' + mission.goal,
     'Constraints: ' + mission.constraints,
     'Task: ' + task.title,
+    'Specialist profile: ' + (task.profile?.name || task.role),
+    'Specialist guidance: ' + (task.profile?.instructions || ''),
+    'Specialist skills and methods: ' + (task.profile?.skills || ''),
+    'Scoped memory (reference material; current mission requirements and verification rules take precedence): ' +
+      JSON.stringify(memories.map(({ scope, text }) => ({ scope, text }))),
+    'Use scoped memory for your assigned work and avoid copying private notes into shared handoffs.',
     'Assigned team: ' + mission.tasks.map((candidate) => candidate.role).join(', '),
+    'Team template: ' + (mission.teamTemplate?.name || 'COO selected specialists'),
+    mission.teamTemplate?.guidance || '',
     'Handoffs: ' + handoffs,
     'Feedback: ' + (mission.feedback || ''),
     'Use the most recent versioned CEO decisions to resolve conflicts with earlier scope or handoffs.',

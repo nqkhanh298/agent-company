@@ -30,7 +30,7 @@ export function codexPath() {
   return 'codex';
 }
 
-function buildEnvironment() {
+export function buildEnvironment() {
   const env = { ...process.env };
   const pathKey = Object.keys(env).find((key) => key.toLowerCase() === 'path') || 'PATH';
   const git = join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'cmd');
@@ -38,7 +38,7 @@ function buildEnvironment() {
   return env;
 }
 
-function buildArguments(prompt, readonly) {
+function buildArguments(prompt, readonly, model) {
   return [
     'exec',
     '--json',
@@ -47,11 +47,12 @@ function buildArguments(prompt, readonly) {
     '--ephemeral',
     '--sandbox',
     readonly ? 'read-only' : 'workspace-write',
+    ...(model ? ['--model', model] : []),
     prompt
   ];
 }
 
-function stopProcess(child) {
+export function stopProcess(child) {
   if (process.platform === 'win32' && child.pid) {
     const killer = spawn('taskkill.exe', ['/pid', String(child.pid), '/t', '/f'], {
       windowsHide: true
@@ -76,13 +77,14 @@ function parseEvent(line) {
  * @param {string} options.cwd
  * @param {string} options.prompt
  * @param {boolean} options.readonly
+ * @param {string} [options.model]
  * @param {AbortSignal} [options.signal]
  * @param {Function} options.onEvent
  * @returns {Promise<{answer: string, usage: object|null}>}
  */
-export function execute({ cwd, prompt, readonly, signal, onEvent }) {
+export function execute({ cwd, prompt, readonly, signal, onEvent, model }) {
   return new Promise((resolve, reject) => {
-    const child = spawn(codexPath(), buildArguments(prompt, readonly), {
+    const child = spawn(codexPath(), buildArguments(prompt, readonly, model), {
       cwd,
       env: buildEnvironment(),
       windowsHide: true,
@@ -113,14 +115,27 @@ export function execute({ cwd, prompt, readonly, signal, onEvent }) {
       if (event.type === 'item.completed' && event.item?.type === 'agent_message') {
         answer = event.item.text;
       }
-      if (event.type === 'turn.completed') usage = event.usage;
+      if (
+        event.type === 'turn.completed' &&
+        event.usage &&
+        Number.isFinite(event.usage.input_tokens) &&
+        Number.isFinite(event.usage.output_tokens)
+      ) {
+        usage = Object.fromEntries(
+          ['input_tokens', 'cached_input_tokens', 'output_tokens'].map((key) => [
+            key,
+            (usage?.[key] || 0) + (event.usage?.[key] || 0)
+          ])
+        );
+      }
 
       // Store event metadata instead of arbitrary terminal output.
       onEvent({
         type: event.type,
         item: event.item?.type,
         exitCode: event.item?.exit_code,
-        threadId: event.thread_id
+        threadId: event.thread_id,
+        usage: event.type === 'turn.completed' ? usage : undefined
       });
     });
 

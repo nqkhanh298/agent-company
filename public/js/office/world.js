@@ -1,5 +1,6 @@
 import * as THREE from '/vendor/three/three.module.js';
 import { obstacle, OfficeNavigation } from './navigation.js';
+import { PoolMotion, BALL_RADIUS, cueGap } from './pool-motion.js';
 import {
   box,
   cylinder,
@@ -269,14 +270,29 @@ export function createOfficeWorld(scene) {
   const billiards = group(root, -6.15, 0, 6.6);
   box(billiards, 2.75, 0.2, 1.5, 0x533f33, 0, 0.84);
   box(billiards, 2.58, 0.03, 1.33, 0x277356, 0, 0.955);
+  for (const z of [-0.71, 0.71]) box(billiards, 2.75, 0.11, 0.09, 0x51382c, 0, 1.01, z);
+  for (const x of [-1.33, 1.33]) box(billiards, 0.09, 0.11, 1.42, 0x51382c, x, 1.01, 0);
   for (const x of [-1.12, 1.12])
     for (const z of [-0.55, 0.55]) {
       box(billiards, 0.15, 0.78, 0.15, 0x533f33, x, 0.39, z);
     }
   const balls = [0xffffef, 0xd34d57, 0xeaba56, 0x526cb6];
+  const pool = new PoolMotion();
   const poolBalls = balls.map((color, index) =>
-    sphere(billiards, color, -0.6 + index * 0.35, 1.015, (index % 2) * 0.18, 0.055, 0.055, 0.055)
+    sphere(
+      billiards,
+      color,
+      pool.balls[index].x,
+      0.97 + BALL_RADIUS,
+      pool.balls[index].z,
+      BALL_RADIUS,
+      BALL_RADIUS,
+      BALL_RADIUS
+    )
   );
+  const cue = box(billiards, 1.35, 0.027, 0.027, 0xcba275, 0, 0.97 + BALL_RADIUS, 0);
+  cue.visible = false;
+  let lastPoolElapsed = null;
 
   desk(root, -6.7, -6.5, 0, true);
   floorLabel(root, 'CEO', -6.7, -4.9, 1.2);
@@ -351,8 +367,16 @@ export function createOfficeWorld(scene) {
       obstacle(5.2, 5.5, 1.7, 0.59),
       obstacle(10.7, -3.9, 0.59, 1.7)
     ]),
-    animatePool(time, playing) {
-      poolBalls[0].position.x = -0.6 + (playing ? (1 - Math.cos(time * 3)) * 0.42 : 0);
+    animatePool(elapsed) {
+      if (elapsed !== null && lastPoolElapsed === null) pool.reset();
+      const positions = pool.update(elapsed);
+      positions.forEach((ball, index) => {
+        poolBalls[index].position.x = ball.x;
+        poolBalls[index].position.z = ball.z;
+      });
+      cue.visible = elapsed !== null && elapsed < 3.45;
+      if (cue.visible) cue.position.x = -0.76 - BALL_RADIUS - 1.35 / 2 - cueGap(elapsed);
+      lastPoolElapsed = elapsed;
     },
     areas: [
       { id: 'ceo', label: 'CEO · GIAO VIỆC', anchor: new THREE.Vector3(-6.7, 0.2, -4.9) },

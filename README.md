@@ -1,6 +1,6 @@
 # Agent Company
 
-Agent Company is a local Windows workspace for coordinating specialist Codex agents from an interactive 3D office. Create a mission, approve its team and plan, follow its progress, and review the proposed changes before publishing them to your project.
+Agent Company is a local Windows workspace for coordinating specialist coding agents from an interactive 3D office. Create a mission, configure its team and plan, follow its progress, and review the proposed changes before publishing them to your project.
 
 ## Quick start
 
@@ -22,7 +22,11 @@ Open [http://127.0.0.1:4173](http://127.0.0.1:4173). The server binds to loopbac
 3. Follow the agents in the office. Open Work, Swarm, and Messages using the dock, or click an agent to inspect its task.
 4. Review the integrated changes and accept them to apply them to the source folder.
 
-Agents work on snapshots and up to two tasks can run concurrently. Work continues through QA and independent review until the mission is ready for acceptance, you stop it, or the scheduler detects a blocker. Repeated rejection of identical integrated files is reported as stalled work.
+Agents work on snapshots and up to two tasks can run concurrently across the company. Work continues through QA and independent review until the mission is ready for acceptance, you stop it, or the scheduler detects a blocker. Repeated rejection of identical integrated files is reported as stalled work.
+
+Open Team in the office dock to configure specialist profiles, manage scoped memory, inspect token usage and estimated cost, or replay past mission events. See the [Phase 3 guide](docs/phase3.md).
+
+The Work tool includes company-wide mission coordination. The CEO can select a priority, start time, recurrence, autonomy level, and team template when creating a mission. Runtime choices include Codex, Claude Code, and Gemini CLI, subject to the local installation and authentication. See the [Phase 4 guide](docs/phase4.md).
 
 ## Continue on another computer
 

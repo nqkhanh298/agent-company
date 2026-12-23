@@ -25,6 +25,7 @@
  * @property {(mission: Mission) => void} initialize
  * @property {(mission: Mission, runId: string) => RunWorkspace} createRunWorkspace
  * @property {(mission: Mission, workspace: RunWorkspace) => string[]} integrateRun
+ * @property {(workspace: RunWorkspace) => void} verifyReadOnly
  * @property {(mission: Mission) => string[]} publish
  * @property {(mission: Mission) => string} fingerprint Identifier of the integrated file contents.
  * @property {(mission: Mission) => FileChange[]} report
@@ -36,6 +37,7 @@
  * @property {string} [item]
  * @property {number} [exitCode]
  * @property {string} [threadId]
+ * @property {object|null} [usage] Usage reported so far by the runtime.
  */
 
 /**
@@ -43,6 +45,8 @@
  * @property {string} cwd
  * @property {string} prompt
  * @property {boolean} readonly
+ * @property {string} [model] Optional model override.
+ * @property {string} [runtime] Selected CLI adapter.
  * @property {AbortSignal} signal
  * @property {(event: RuntimeEvent) => void} onEvent
  */

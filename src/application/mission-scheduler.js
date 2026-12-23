@@ -11,10 +11,11 @@ export class MissionScheduler {
    * @param {import('./ports.js').MissionWorkspacePort} dependencies.workspace
    * @param {import('./mission-events.js').MissionEvents} dependencies.events
    */
-  constructor({ taskRunner, workspace, events }) {
+  constructor({ taskRunner, workspace, events, dispatcher }) {
     this.taskRunner = taskRunner;
     this.workspace = workspace;
     this.events = events;
+    this.dispatcher = dispatcher;
   }
 
   async execute(mission, signal) {
@@ -40,8 +41,15 @@ export class MissionScheduler {
       if (ready.length === 0) {
         throw new Error('No ready task. Check task dependencies and blocked tasks.');
       }
+      this.events.record(mission, 'batch.ready', 'Tasks ready for company dispatch', {
+        detail: { tasks: ready.map(({ id }) => id) }
+      });
       const results = await Promise.allSettled(
-        ready.map((task) => this.taskRunner.run(mission, task, signal))
+        ready.map((task) =>
+          this.dispatcher.run(mission, task, signal, () =>
+            this.taskRunner.run(mission, task, signal)
+          )
+        )
       );
 
       if (signal.aborted) break;

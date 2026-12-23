@@ -9,9 +9,15 @@ export class MissionController {
   }
 
   list(response) {
+    const { profiles, active } = this.company.studio.profileState();
     sendJson(response, 200, {
       missions: this.company.list(),
-      agents
+      agents,
+      operations: this.company.dispatcher.state(),
+      templates: this.company.studio.templates().map(({ id, name }) => ({ id, name })),
+      roster: Object.fromEntries(
+        profiles.filter(({ id, role }) => active[role] === id).map(({ role, name }) => [role, name])
+      )
     });
   }
 

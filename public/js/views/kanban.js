@@ -1,4 +1,5 @@
 import { byId, escapeHtml } from '../dom.js';
+import { renderMarkdown } from '../markdown.js';
 
 const COLUMNS = [
   ['Backlog', ['Backlog']],
@@ -12,16 +13,14 @@ function renderRun(run) {
   const files = run.files?.join(', ') || '—';
   const usage = run.usage ? JSON.stringify(run.usage) : 'Chưa có';
 
-  // Preserve line breaks in evidence via the existing details styles.
-  return `<details><summary>${escapeHtml(run.status)} · ${escapeHtml(run.id.slice(0, 8))}</summary>${escapeHtml(
-    run.answer || ''
-  )}\nFile: ${escapeHtml(files)}\nUsage: ${escapeHtml(usage)}</details>`;
+  return `<details><summary>${escapeHtml(run.status)} · ${escapeHtml(run.id.slice(0, 8))}</summary>${renderMarkdown(run.answer || '')}<p>File: ${escapeHtml(files)}</p><p>Usage: ${escapeHtml(usage)}</p></details>`;
 }
 
 function renderTask(task, selectedTaskId) {
   return `<article class="task ${selectedTaskId === task.id ? 'is-selected' : ''}">
     <button class="task-select" data-task="${escapeHtml(task.id)}"><b>${escapeHtml(task.role)} · ${escapeHtml(task.status)}</b></button>
     <p>${escapeHtml(task.title)}</p>
+    ${task.profile ? `<p class="muted">${escapeHtml(task.profile.name)} · ${escapeHtml(task.profile.runtime || 'codex')} · ${escapeHtml(task.profile.model || 'CLI default')}</p>` : ''}
     <p class="muted">${escapeHtml(task.reason)}</p>
     <p>Phụ thuộc: ${escapeHtml(task.dependencies.join(', ') || '—')}</p>
     ${task.runs.map(renderRun).join('')}

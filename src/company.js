@@ -1,10 +1,13 @@
 import { MissionRepository } from './infrastructure/persistence/mission-repository.js';
 import { MissionWorkspace } from './infrastructure/workspace/mission-workspace.js';
-import { execute } from './infrastructure/runtime/codex-runtime.js';
+import { execute } from './infrastructure/runtime/runtime-router.js';
 import { MissionEvents } from './application/mission-events.js';
 import { TaskRunner } from './application/task-runner.js';
 import { MissionScheduler } from './application/mission-scheduler.js';
 import { MissionService } from './application/mission-service.js';
+import { StudioRepository } from './infrastructure/persistence/studio-repository.js';
+import { StudioService } from './application/studio-service.js';
+import { CompanyDispatcher } from './application/company-dispatcher.js';
 
 export { agents } from './domain/agents.js';
 export { plan, validate } from './domain/swarm-plan.js';
@@ -17,10 +20,12 @@ function createDependencies(directory, runtime) {
   const repository = new MissionRepository(directory);
   const workspace = new MissionWorkspace(directory);
   const events = new MissionEvents(repository);
-  const taskRunner = new TaskRunner({ workspace, runtime, events });
-  const scheduler = new MissionScheduler({ taskRunner, workspace, events });
+  const studio = new StudioService(new StudioRepository(repository.database), repository);
+  const taskRunner = new TaskRunner({ workspace, runtime, events, studio });
+  const dispatcher = new CompanyDispatcher();
+  const scheduler = new MissionScheduler({ taskRunner, workspace, events, dispatcher });
 
-  return { repository, workspace, events, scheduler };
+  return { repository, workspace, events, scheduler, studio, dispatcher };
 }
 
 /**

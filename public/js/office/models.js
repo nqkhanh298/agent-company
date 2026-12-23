@@ -1,4 +1,5 @@
 import * as THREE from '/vendor/three/three.module.js';
+import { cueGap } from './pool-motion.js';
 
 const materials = new Map();
 
@@ -179,22 +180,20 @@ export function human(parent, x, z, rotation, shirt, skin = 0xd5a37c, hair = 0x3
     box(leg, 0.18, 0.12, 0.27, 0x27333d, 0, -0.86, -0.04);
   }
   const cup = cylinder(arms[1].arm, 0.075, 0.13, 0xf0dcc1, 0.03, -0.17, -0.36);
-  const cue = box(arms[1].arm, 0.027, 0.027, 1.4, 0xcba275, 0.03, -0.22, -0.63);
   return {
     body,
     torso,
     head,
     arms,
-    animate(time, pose, reduced) {
+    animate(time, pose, reduced, elapsed = 0) {
       const seated = pose === 'sit' || pose === 'work';
       const walking = pose === 'walk';
       const swing = reduced ? 0 : Math.sin(time * 10);
       seatedLegs.visible = seated;
       standingLegs.visible = !seated;
       cup.visible = pose === 'coffee';
-      cue.visible = pose === 'pool';
       torso.position.y = seated ? 0.77 : 1.05 + (walking ? Math.abs(swing) * 0.055 : 0);
-      torso.rotation.x = pose === 'pool' ? -0.46 : 0;
+      torso.rotation.x = pose === 'pool' && elapsed < 3.45 ? -0.72 : 0;
       head.rotation.y = reduced || pose === 'sit' ? 0 : Math.sin(time * 2) * 0.16;
       standingLegs.children.forEach((leg, index) => {
         leg.rotation.x = walking ? swing * (index ? -0.45 : 0.45) : 0;
@@ -208,8 +207,11 @@ export function human(parent, x, z, rotation, shirt, skin = 0xd5a37c, hair = 0x3
           : pose === 'coffee' && index === 1
             ? -0.7 + phase * 0.15
             : pose === 'pool'
-              ? -0.65 + phase * 0.22
-              : 0.65 + phase * (pose === 'talk' ? 0.4 : 0.24);
+              ? elapsed < 3.45
+                ? 0.04 + (index === 1 ? cueGap(elapsed) * 0.65 : 0)
+                : 0.65
+              : 0.65 +
+                (walking ? swing * (index ? -0.19 : 0.19) : phase * (pose === 'talk' ? 0.4 : 0.06));
       });
     }
   };

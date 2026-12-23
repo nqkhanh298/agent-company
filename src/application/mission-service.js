@@ -8,6 +8,8 @@ import {
 } from '../domain/mission.js';
 import { MissionStatus, MissionAction } from '../domain/status.js';
 import { validateMessage } from '../domain/mission-communication.js';
+import { Autonomy, nextOccurrence, priorityValue, Priority } from '../domain/operations.js';
+import { projectKey } from '../domain/studio.js';
 
 export class MissionService {
   /**
@@ -16,12 +18,15 @@ export class MissionService {
    * @param {import('./ports.js').MissionWorkspacePort} dependencies.workspace
    * @param {import('./mission-events.js').MissionEvents} dependencies.events
    * @param {import('./mission-scheduler.js').MissionScheduler} dependencies.scheduler
+   * @param {import('./studio-service.js').StudioService} dependencies.studio
    */
-  constructor({ repository, workspace, events, scheduler }) {
+  constructor({ repository, workspace, events, scheduler, studio, dispatcher }) {
     this.repository = repository;
     this.workspace = workspace;
     this.events = events;
     this.scheduler = scheduler;
+    this.studio = studio;
+    this.dispatcher = dispatcher;
     this.activeMissions = new Map();
     this.recoverInterruptedMissions();
   }
@@ -48,11 +53,18 @@ export class MissionService {
   }
 
   /** @param {import('../domain/mission.js').MissionInput} input */
-  create(input) {
-    const mission = createMission(input);
-    this.workspace.initialize(mission);
-    this.events.record(mission, 'mission.planned', 'COO đã chọn đội; cần CEO duyệt kế hoạch.');
-    return mission;
+  create(input, previousMissionId = null) {
+    const mission = createMission(input, this.studio.template(input.templateId));
+    if (previousMissionId) mission.previousMissionId = previousMissionId;
+    this.studio.assignProfiles(mission);
+    this.events.record(
+      mission,
+      'mission.planned',
+      mission.autonomy === Autonomy.SUPERVISED
+        ? 'COO đã chọn đội; cần CEO duyệt kế hoạch.'
+        : 'COO đã chọn đội theo cấu hình tự chủ.'
+    );
+    return mission.autonomy === Autonomy.SUPERVISED ? mission : this.start(mission.id);
   }
 
   communicate(id, input) {
@@ -76,29 +88,160 @@ export class MissionService {
     if (!canStart(mission) || this.activeMissions.has(id)) {
       throw new Error('Cannot start');
     }
-    startMission(mission);
+    const future = mission.scheduledFor && Date.parse(mission.scheduledFor) > Date.now();
+    if (future || this.projectBusy(mission)) {
+      mission.status = future ? MissionStatus.SCHEDULED : MissionStatus.QUEUED;
+      this.events.record(
+        mission,
+        'mission.queued',
+        future ? 'Execution scheduled' : 'Waiting for the project'
+      );
+      return mission;
+    }
+    return this.launch(mission);
+  }
+
+  projectBusy(mission) {
+    return this.list().some(
+      (other) =>
+        other.id !== mission.id &&
+        [MissionStatus.RUNNING, MissionStatus.CANCELLING, MissionStatus.ACCEPTANCE].includes(
+          other.status
+        ) &&
+        projectKey(other.project) === projectKey(mission.project)
+    );
+  }
+
+  launch(mission) {
+    try {
+      if (mission.snapshotPending) {
+        this.workspace.initialize(mission);
+        mission.snapshotPending = false;
+      }
+      startMission(mission);
+    } catch (error) {
+      mission.status = MissionStatus.BLOCKED;
+      this.events.record(mission, 'mission.stopped', error.message);
+      return mission;
+    }
+    this.studio.assignProfiles(mission);
     const controller = new AbortController();
-    this.activeMissions.set(id, { controller, mission });
-    this.events.record(mission, 'mission.started', 'CEO approved execution');
+    this.activeMissions.set(mission.id, { controller, mission });
+    this.events.record(
+      mission,
+      'mission.started',
+      mission.autonomy && mission.autonomy !== Autonomy.SUPERVISED
+        ? 'Execution authorized by autonomy mode'
+        : 'CEO approved execution'
+    );
 
     void this.execute(mission, controller);
     return mission;
   }
 
+  tick(now = Date.now()) {
+    if (this.ticking) return;
+    this.ticking = true;
+    try {
+      const missions = this.list();
+      for (const mission of missions) {
+        if (
+          mission.status !== MissionStatus.ACCEPTED ||
+          !mission.recurrence ||
+          missions.some((candidate) => candidate.previousMissionId === mission.id)
+        )
+          continue;
+        try {
+          this.create(
+            {
+              project: mission.project,
+              goal: mission.goal,
+              constraints: mission.constraints,
+              autonomy: mission.autonomy,
+              priority: mission.priority,
+              recurrence: mission.recurrence,
+              templateId: mission.teamTemplate?.id,
+              scheduledFor: nextOccurrence(mission, now)
+            },
+            mission.id
+          );
+        } catch (error) {
+          const last = mission.events.at(-1);
+          if (last?.type !== 'schedule.failed' || last.message !== error.message)
+            this.events.record(mission, 'schedule.failed', error.message);
+        }
+      }
+      const pending = this.list()
+        .filter(
+          (mission) =>
+            [MissionStatus.SCHEDULED, MissionStatus.QUEUED].includes(mission.status) &&
+            (!mission.scheduledFor || Date.parse(mission.scheduledFor) <= now)
+        )
+        .reverse()
+        .sort((a, b) => priorityValue(b) - priorityValue(a));
+      for (const mission of pending) {
+        if (this.projectBusy(mission)) {
+          if (mission.status !== MissionStatus.QUEUED) {
+            mission.status = MissionStatus.QUEUED;
+            this.events.record(mission, 'mission.queued', 'Waiting for the project');
+          }
+        } else {
+          this.launch(mission);
+        }
+      }
+    } finally {
+      this.ticking = false;
+    }
+  }
+
   async execute(mission, controller) {
     try {
       await this.scheduler.execute(mission, controller.signal);
+      if (
+        mission.autonomy === Autonomy.AUTONOMOUS &&
+        mission.status === MissionStatus.ACCEPTANCE &&
+        !controller.signal.aborted
+      ) {
+        try {
+          this.approve(mission);
+          this.events.record(
+            mission,
+            'ceo.approve',
+            'Published after independent review under authorized autonomous mode'
+          );
+        } catch (error) {
+          this.events.record(mission, 'publication.failed', error.message);
+        }
+      }
     } catch (error) {
       mission.status = controller.signal.aborted ? MissionStatus.CANCELLED : MissionStatus.BLOCKED;
       this.events.record(mission, 'mission.stopped', error.message);
     } finally {
       this.activeMissions.delete(mission.id);
+      try {
+        this.tick();
+      } catch (error) {
+        console.error('Company scheduling failed:', error.message);
+      }
     }
   }
 
   cancel(id) {
     const active = this.activeMissions.get(id);
-    if (!active) throw new Error('Action unavailable in current status');
+    if (!active) {
+      const mission = this.get(id);
+      if (
+        !canStart(mission) &&
+        ![MissionStatus.SCHEDULED, MissionStatus.QUEUED, MissionStatus.ACCEPTANCE].includes(
+          mission.status
+        )
+      )
+        throw new Error('Action unavailable in current status');
+      mission.status = MissionStatus.CANCELLED;
+      this.events.record(mission, 'mission.stopped', 'CEO cancelled the mission.');
+      this.tick();
+      return mission;
+    }
 
     active.mission.status = MissionStatus.CANCELLING;
     this.events.record(active.mission, 'mission.cancelling', 'Stopping active runs');
@@ -124,6 +267,16 @@ export class MissionService {
   action(id, action, feedback) {
     if (action === MissionAction.START) return this.start(id);
     if (action === MissionAction.CANCEL) return this.cancel(id);
+    if (action === 'priority') {
+      if (!Object.hasOwn(Priority, feedback)) throw new Error('Invalid priority');
+      const mission = this.activeMissions.get(id)?.mission || this.get(id);
+      if ([MissionStatus.ACCEPTED, MissionStatus.CANCELLED].includes(mission.status))
+        throw new Error('Mission is closed');
+      mission.priority = feedback;
+      this.events.record(mission, 'mission.priority', feedback);
+      this.tick();
+      return mission;
+    }
 
     const mission = this.get(id);
 
@@ -142,6 +295,7 @@ export class MissionService {
     }
 
     this.events.record(mission, 'ceo.' + action, feedback || mission.status);
+    this.tick();
     return mission;
   }
 

@@ -7,6 +7,8 @@
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/hybrid.css" />
     <link rel="stylesheet" href="/office-world.css" />
+    <link rel="stylesheet" href="/markdown.css" />
+    <link rel="stylesheet" href="/studio.css" />
   </head>
   <body class="office-mode office-loading">
     <div id="officeLoading" class="office-loading-screen" role="status" aria-live="polite">
@@ -132,6 +134,10 @@
               </div>
               <div class="office-tool-content">
                 <section id="missionView" hidden>
+                  <section class="panel" id="operationsPanel">
+                    <h2>Điều phối công ty</h2>
+                    <div id="companyOperations"></div>
+                  </section>
                   <div class="panel">
                     <div class="panel-head">
                       <h2>Kanban</h2>
@@ -200,8 +206,18 @@
                 </section>
                 <section id="teamView" hidden>
                   <div class="panel">
-                    <h2>Đội ngũ</h2>
-                    <div id="team" class="metrics"></div>
+                    <section id="studioTools" class="studio-tools">
+                      <div class="studio-tabs" role="group" aria-label="Quản lý công ty">
+                        <button type="button" data-studio-tab="overview">Nhân viên</button>
+                        <button type="button" data-studio-tab="profiles">Agent Studio</button>
+                        <button type="button" data-studio-tab="templates">Đội mẫu</button>
+                        <button type="button" data-studio-tab="memory">Bộ nhớ</button>
+                        <button type="button" data-studio-tab="usage">Sử dụng</button>
+                        <button type="button" data-studio-tab="replay">Replay</button>
+                      </div>
+                      <div id="team" class="metrics" hidden></div>
+                      <div id="studioContent"></div>
+                    </section>
                   </div>
                 </section>
               </div>
@@ -247,6 +263,49 @@
           ></textarea>
         </label>
         <label>Ràng buộc<textarea name="constraints" rows="2"></textarea></label>
+        <details id="missionOptions" class="mission-options">
+          <summary>Đội ngũ, lịch chạy và mức tự chủ</summary>
+          <div class="studio-form">
+            <label
+              >Đội mẫu
+              <select name="templateId" id="teamTemplate">
+                <option value="auto">COO tự chọn</option>
+              </select></label
+            >
+            <label
+              >Độ ưu tiên
+              <select name="priority">
+                <option value="normal">Bình thường</option>
+                <option value="high">Cao</option>
+                <option value="low">Thấp</option>
+              </select></label
+            >
+            <label
+              >Mức tự chủ
+              <select name="autonomy" id="missionAutonomy">
+                <option value="supervised">Supervised · Duyệt kế hoạch và nghiệm thu</option>
+                <option value="semi">Semi-autonomous · Tự chạy, CEO nghiệm thu</option>
+                <option value="autonomous">
+                  Autonomous · Tự chạy và nghiệm thu khi review đạt
+                </option>
+              </select></label
+            >
+            <p id="autonomyHint" class="form-help">CEO duyệt kế hoạch và nghiệm thu thay đổi.</p>
+            <label>Thời điểm bắt đầu <input type="datetime-local" name="scheduledFor" /></label>
+            <label
+              >Lặp lại
+              <select name="recurrence">
+                <option value="">Không lặp</option>
+                <option value="daily">Hằng ngày</option>
+                <option value="weekly">Hằng tuần</option>
+              </select></label
+            >
+            <p class="form-help">
+              Để trống thời điểm để chạy khi được duyệt và có nhân viên. Lịch lặp tạo mission tiếp
+              theo sau nghiệm thu.
+            </p>
+          </div>
+        </details>
         <button class="primary" type="submit">Lập kế hoạch</button>
       </form>
     </dialog>

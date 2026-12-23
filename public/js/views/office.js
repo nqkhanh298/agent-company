@@ -8,24 +8,39 @@ const ROOMS = [
   { name: 'Quality', label: 'Chất lượng', className: 'quality' }
 ];
 
-function renderDesk(role, task, store) {
-  const mission = store.selectedMission;
+export function officeAssignment(store, role) {
+  const selected = store.replay || store.selectedMission;
+  if (store.replay) return { mission: selected, task: agentTask(selected, role) };
+  const assigned = store.missions.find(
+    (mission) =>
+      ['Running', 'Cancelling'].includes(mission.status) &&
+      (role === 'COO' || agentTask(mission, role)?.status === 'Working')
+  );
+  const mission = assigned || selected;
+  return { mission, task: agentTask(mission, role) };
+}
+
+function renderDesk(role, store) {
+  const { mission, task } = officeAssignment(store, role);
   const coordinator =
     role === 'COO' && mission && ['Running', 'Cancelling'].includes(mission.status);
   const { label, tone } =
     coordinator && store.connected
       ? { label: 'Điều phối', tone: 'working' }
-      : taskStatus(task, store.connected);
-  const selected = task ? store.selectedTaskId === task.id : store.selectedAgent === role;
-  return `<button class="desk-station ${tone} ${selected ? 'is-selected' : ''}" data-role="${escapeHtml(role)}" data-task="${escapeHtml(task?.id || '')}">
+      : taskStatus(mission?.status === 'Cancelled' ? undefined : task, store.connected);
+  const selected =
+    (mission?.id || null) === store.selectedId &&
+    (task ? store.selectedTaskId === task.id : store.selectedAgent === role);
+  return `<button class="desk-station ${tone} ${selected ? 'is-selected' : ''}" data-role="${escapeHtml(role)}" data-task="${escapeHtml(task?.id || '')}" data-mission="${escapeHtml(mission?.id || '')}">
       <span class="desk-scene" aria-hidden="true"><span class="desk"></span><span class="monitor"></span><span class="chair"></span><span class="character"><span class="character-hair"></span><span class="character-face"></span><span class="character-shirt"></span></span></span>
-      <span class="desk-name">${escapeHtml(role)}</span>
+      <span class="desk-name">${escapeHtml(task?.profile?.name || store.roster[role] || role)}</span>
       <span class="desk-status"><i class="status-dot ${tone}"></i>${escapeHtml(label)}</span>
+      ${mission?.id && mission.id !== store.selectedId && tone === 'working' ? `<small>${escapeHtml(mission.project.split(/[\\/]/).at(-1))}</small>` : ''}
     </button>`;
 }
 
 function renderFallbackOffice(store, { onTask, onMeeting, onNewMission }) {
-  const mission = store.selectedMission;
+  const mission = store.replay || store.selectedMission;
   const filter = byId('departmentFilter');
   filter.innerHTML =
     '<option value="">Tất cả phòng ban</option>' +
@@ -37,7 +52,7 @@ function renderFallbackOffice(store, { onTask, onMeeting, onNewMission }) {
   )
     .map((room) => {
       const agents = store.agents.filter((agent) => agent[2] === room.name);
-      const desks = agents.map(([role]) => renderDesk(role, agentTask(mission, role), store));
+      const desks = agents.map(([role]) => renderDesk(role, store));
       if (room.name === 'Executive')
         desks.unshift(
           '<button class="ceo-station" id="ceoDesk"><span class="ceo-desk">CEO</span><small>Giao nhiệm vụ</small></button>'
@@ -55,7 +70,8 @@ function renderFallbackOffice(store, { onTask, onMeeting, onNewMission }) {
       ? `<section class="office-room meeting-room"><div class="room-label">Phòng họp</div><button class="meeting-table" id="meetingOpen"><span class="meeting-seats" aria-hidden="true"></span><span>${meetingLabel}</span></button></section><section class="office-room lounge"><div class="room-label">Khu nghỉ</div><div class="lounge-scene" aria-hidden="true"><i></i><b></b><i></i></div><p>${waiting.length ? escapeHtml(waiting.map((task) => task.role).join(', ')) + ' · Đang chờ' : 'Chưa có agent chờ'}</p></section>`
       : '');
   for (const button of byId('officeMap').querySelectorAll('[data-role]')) {
-    button.onclick = () => onTask(button.dataset.task || null, button.dataset.role);
+    button.onclick = () =>
+      onTask(button.dataset.task || null, button.dataset.role, button.dataset.mission || null);
   }
   const meeting = byId('meetingOpen');
   if (meeting) meeting.onclick = onMeeting;
@@ -78,26 +94,34 @@ function updateScene() {
       ROOMS.map((room) => `<option value="${room.name}">${room.label}</option>`).join('');
   }
   filter.value = store.departmentFilter;
-  const mission = store.selectedMission;
   const data = store.agents.map(([role, , department]) => {
-    const task = agentTask(mission, role);
+    const { mission: assignment, task } = officeAssignment(store, role);
     const coordinator =
-      role === 'COO' && mission && ['Running', 'Cancelling'].includes(mission.status);
+      role === 'COO' && assignment && ['Running', 'Cancelling'].includes(assignment.status);
     const status =
       coordinator && store.connected
         ? { label: 'Điều phối', tone: 'working' }
-        : taskStatus(task, store.connected);
+        : taskStatus(assignment?.status === 'Cancelled' ? undefined : task, store.connected);
     return {
       role,
+      name: task?.profile?.name || store.roster[role] || role,
       connected: store.connected,
       taskId: task?.id,
+      missionId: assignment?.id,
+      project:
+        assignment?.id !== store.selectedId && !store.replay && status.tone === 'working'
+          ? assignment?.project.split(/[\\/]/).at(-1)
+          : '',
       ...status,
-      selected: task ? store.selectedTaskId === task.id : store.selectedAgent === role,
+      selected:
+        (assignment?.id === store.selectedId &&
+          (task ? store.selectedTaskId === task.id : store.selectedAgent === role)) ||
+        (!assignment && store.selectedAgent === role),
       hidden: !!store.departmentFilter && department !== store.departmentFilter
     };
   });
   officeScene.update(data, callbacks.onTask, callbacks.onMeeting, callbacks.onNewMission);
-  officeScene.activities.update(data, mission?.id, mission?.events || []);
+  officeScene.activities.update(data, store.missions, !!store.replay);
 }
 
 function addCameraControls(scene) {

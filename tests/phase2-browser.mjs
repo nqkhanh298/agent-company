@@ -23,7 +23,10 @@ writeFileSync(join(project, 'index.html'), '<button>Hi</button>');
 const company = createCompany(join(root, 'state'), async ({ prompt, cwd, readonly }) => {
   if (prompt.includes('Acceptance demo')) {
     if (!readonly) writeFileSync(join(cwd, 'index.html'), '<button>Accepted</button>');
-    return { answer: readonly ? 'PASS\nVerified' : 'Updated', usage: null };
+    return {
+      answer: readonly ? 'PASS\nVerified' : 'Updated',
+      usage: { input_tokens: 100, cached_input_tokens: 20, output_tokens: 50 }
+    };
   }
   throw new Error('Test blocker');
 });
@@ -211,13 +214,27 @@ try {
     ),
     true
   );
+  const markdownMessage =
+    'Use green\n\n## Test report\n\n**Passed**\n\n- First item\n\n| Check | Result |\n| --- | --- |\n| Browser | PASS |\n\n`sample`\n\n<script>window.markdownExecuted=true;</script>\n\n[Unsafe](javascript:alert(1))';
   await evaluate(
-    "document.querySelector('[data-channel=meeting]').click(); document.querySelector('#messageText').value='Use green'; document.querySelector('#decisionMessage').checked=true; document.querySelector('#messageForm').requestSubmit()"
+    `document.querySelector('[data-channel=meeting]').click(); document.querySelector('#messageText').value=${JSON.stringify(markdownMessage)}; document.querySelector('#decisionMessage').checked=true; document.querySelector('#messageForm').requestSubmit()`
   );
   await waitUntil(() => company.get(mission.id).decisionVersion === 1, 'CEO decision persisted');
   await waitUntil(
     () => evaluate("document.querySelector('#chatFeed').innerText.includes('Use green')"),
     'chat refreshed'
+  );
+  assert.equal(
+    await evaluate(
+      "!!document.querySelector('#chatFeed .markdown-body h2') && !!document.querySelector('#chatFeed .markdown-body strong') && !!document.querySelector('#chatFeed .markdown-body li') && !!document.querySelector('#chatFeed .markdown-body table') && !!document.querySelector('#chatFeed .markdown-body code')"
+    ),
+    true
+  );
+  assert.equal(
+    await evaluate(
+      "!window.markdownExecuted && !document.querySelector('#chatFeed a[href^=javascript]') && !document.querySelector('#chatFeed script')"
+    ),
+    true
   );
   assert.match(
     await evaluate("document.querySelector('#decisionBadge').innerText"),
@@ -267,6 +284,34 @@ try {
     await evaluate("document.querySelector('#officeMap .is-selected').innerText"),
     /Bị chặn/
   );
+  await evaluate(
+    "Array.from(document.querySelectorAll('#actions button')).find(button => button.textContent === 'Dừng mission').click()"
+  );
+  await waitUntil(
+    () => company.get(mission.id).status === 'Cancelled',
+    'blocked mission cancelled'
+  );
+  await waitUntil(
+    () =>
+      evaluate(
+        "document.querySelector('#status').textContent === 'Ready' && document.querySelector('#summary').hidden && localStorage.getItem('mission') === ''"
+      ),
+    'cancelled mission leaves the office idle'
+  );
+  await evaluate(
+    "Array.from(document.querySelectorAll('#history button')).find(button => button.textContent.includes('Đã hủy')).click()"
+  );
+  await waitUntil(
+    () => evaluate("document.querySelector('#status').textContent === 'Cancelled'"),
+    'cancelled history remains accessible'
+  );
+  await evaluate("document.querySelector('#officeNav').click()");
+  assert.equal(
+    await evaluate(
+      "document.querySelector('#status').textContent === 'Ready' && document.querySelector('#summary').hidden"
+    ),
+    true
+  );
   await evaluate("document.querySelector('#ceoDesk').click()");
   assert.equal(await evaluate("document.querySelector('#createDialog').open"), true);
   await evaluate("document.querySelector('#selectProjectFolder').click()");
@@ -312,6 +357,136 @@ try {
     'approval through office dialog'
   );
   assert.equal(readFileSync(join(project, 'index.html'), 'utf8'), '<button>Accepted</button>');
+  await evaluate("document.querySelector('#teamNav').click()");
+  await waitUntil(
+    () => evaluate("!!document.querySelector('#profileForm')"),
+    'Agent Studio visible'
+  );
+  const studioScreenshot = await command('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(root, 'studio.png'), Buffer.from(studioScreenshot.data, 'base64'));
+  await evaluate(`(() => {
+    const select = document.querySelector('#profileSelect');
+    select.value = '';
+    select.dispatchEvent(new Event('change'));
+    const form = document.querySelector('#profileForm');
+    form.elements.name.value = 'Browser specialist';
+    form.elements.instructions.value = 'Use accessible buttons';
+    form.elements.runtime.value = 'gemini';
+    form.requestSubmit();
+  })()`);
+  await waitUntil(
+    () => company.studio.state().profiles.some(({ name }) => name === 'Browser specialist'),
+    'profile saved'
+  );
+  assert.equal(
+    company.studio.state().profiles.find(({ name }) => name === 'Browser specialist').runtime,
+    'gemini'
+  );
+  await waitUntil(
+    () => evaluate("!document.querySelector('#activateProfile')?.disabled"),
+    'profile activation available'
+  );
+  await evaluate("document.querySelector('#activateProfile').click()");
+  await waitUntil(
+    () =>
+      company.studio.state().active.FE ===
+      company.studio.state().profiles.find(({ name }) => name === 'Browser specialist')?.id,
+    'profile activated'
+  );
+  await evaluate("document.querySelector('[data-studio-tab=memory]').click()");
+  await waitUntil(() => evaluate("!!document.querySelector('#memoryForm')"), 'memory form visible');
+  await evaluate(
+    "document.querySelector('#memoryForm textarea').value = '**Browser memory**'; document.querySelector('#memoryForm').requestSubmit()"
+  );
+  await waitUntil(
+    () =>
+      evaluate(
+        "document.querySelector('#memoryRecords strong') && document.querySelector('#memoryRecords .markdown-body strong')?.textContent === 'Browser memory'"
+      ),
+    'memory rendered'
+  );
+  await evaluate("document.querySelector('[data-studio-tab=usage]').click()");
+  await waitUntil(
+    () => evaluate("document.querySelector('#studioContent')?.innerText.includes('300 token')"),
+    'usage rendered'
+  );
+  await evaluate("document.querySelector('[data-studio-tab=replay]').click()");
+  await waitUntil(
+    () =>
+      evaluate(
+        "document.body.classList.contains('replaying') && document.querySelector('#replayRange')"
+      ),
+    'office replay active'
+  );
+  await evaluate(
+    "document.querySelector('#replayRange').value = document.querySelector('#replayRange').max; document.querySelector('#replayRange').dispatchEvent(new Event('input'))"
+  );
+  assert.equal(
+    await evaluate("document.querySelector('#replayFrame').innerText.includes('Accepted')"),
+    true
+  );
+  await evaluate("document.querySelector('#replayLive').click()");
+  assert.equal(await evaluate("document.body.classList.contains('replaying')"), false);
+  await evaluate("document.querySelector('[data-studio-tab=templates]').click()");
+  await waitUntil(
+    () => evaluate("!!document.querySelector('#templateForm')"),
+    'team template visible'
+  );
+  await evaluate(
+    "document.querySelector('#templateForm [name=name]').value = 'Browser team'; document.querySelector('#templateForm').requestSubmit()"
+  );
+  const teamTemplate = await waitUntil(
+    () => company.studio.templates().find(({ name }) => name === 'Browser team'),
+    'custom template saved'
+  );
+  await evaluate("document.querySelector('#closeOfficeTool').click()");
+  await evaluate(
+    "document.querySelector('#ceoDesk').click(); document.querySelector('#missionOptions').open = true"
+  );
+  await waitUntil(
+    () =>
+      evaluate(
+        `Array.from(document.querySelector('#teamTemplate').options).some(option => option.value === ${JSON.stringify(teamTemplate.id)})`
+      ),
+    'custom template available in mission form'
+  );
+  await evaluate(`(() => {
+    const form = document.querySelector('#createForm');
+    form.elements.project.value = ${JSON.stringify(project)};
+    form.elements.goal.value = 'Scheduled browser mission';
+    form.elements.templateId.value = ${JSON.stringify(teamTemplate.id)};
+    form.elements.autonomy.value = 'semi';
+    form.elements.autonomy.dispatchEvent(new Event('change'));
+    form.elements.priority.value = 'high';
+    form.elements.scheduledFor.value = '2099-01-01T12:00';
+    form.elements.recurrence.value = 'weekly';
+    form.requestSubmit();
+  })()`);
+  const scheduled = await waitUntil(
+    () => company.list().find(({ goal }) => goal === 'Scheduled browser mission'),
+    'mission scheduled in office'
+  );
+  assert.equal(scheduled.status, 'Scheduled');
+  assert.equal(scheduled.priority, 'high');
+  assert.equal(scheduled.teamTemplate.id, teamTemplate.id);
+  await evaluate("document.querySelector('#missionsNav').click()");
+  await waitUntil(
+    () =>
+      evaluate(
+        "document.querySelector('#companyOperations').innerText.includes('Scheduled browser mission')"
+      ),
+    'company queue shows scheduled mission'
+  );
+  await evaluate(
+    "document.querySelector('#companyOperations .operations-row select').value = 'low'; document.querySelector('#companyOperations .operations-row select').dispatchEvent(new Event('change'))"
+  );
+  await waitUntil(() => company.get(scheduled.id).priority === 'low', 'priority updated');
+  await evaluate("document.querySelector('#actions button').click()");
+  await waitUntil(
+    () => company.get(scheduled.id).status === 'Cancelled',
+    'scheduled mission cancelled'
+  );
+  await evaluate("document.querySelector('#closeOfficeTool').click()");
   assert.equal(
     await evaluate(
       "document.querySelector('#officeMap canvas') === window.originalOfficeCanvas && !document.querySelector('#officeView').hidden"
@@ -319,7 +494,7 @@ try {
     true
   );
   console.log(
-    'Phase 2 browser acceptance passed: Office/Kanban/Swarm selection, decision, offline/reconnect, reduced motion.'
+    'Office browser acceptance passed: Phase 2 office, Phase 3 Studio and replay, Phase 4 templates, runtimes, scheduling and priority.'
   );
   console.log('Screenshot:', join(root, 'office.png'));
 } finally {

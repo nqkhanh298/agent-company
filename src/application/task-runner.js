@@ -9,11 +9,13 @@ export class TaskRunner {
    * @param {import('./ports.js').MissionWorkspacePort} dependencies.workspace
    * @param {import('./ports.js').AgentRuntime} dependencies.runtime
    * @param {import('./mission-events.js').MissionEvents} dependencies.events
+   * @param {import('./studio-service.js').StudioService} dependencies.studio
    */
-  constructor({ workspace, runtime, events }) {
+  constructor({ workspace, runtime, events, studio }) {
     this.workspace = workspace;
     this.runtime = runtime;
     this.events = events;
+    this.studio = studio;
   }
 
   /**
@@ -23,6 +25,9 @@ export class TaskRunner {
    */
   async run(mission, task, signal) {
     const run = createRun(mission, task);
+    run.profile = task.profile;
+    const memories = this.studio?.memoriesFor(mission, task) || [];
+    run.memoryIds = memories.map(({ id }) => id);
     const details = { taskId: task.id, runId: run.id };
     const readonly = isReadOnlyRole(task.role);
 
@@ -40,10 +45,14 @@ export class TaskRunner {
 
       const result = await this.runtime({
         cwd: workspace.directory,
-        prompt: buildTaskPrompt(mission, task),
+        prompt: buildTaskPrompt(mission, task, memories),
+        model: task.profile?.model,
+        runtime: task.profile?.runtime || 'codex',
         readonly,
         signal,
         onEvent: (event) => {
+          if (event.usage) run.usage = event.usage;
+          if (Number.isFinite(event.providerCost)) run.providerCost = event.providerCost;
           const message = event.type + (event.item ? ' · ' + event.item : '');
           this.events.record(mission, 'runtime.event', message, { ...details, detail: event });
         }
@@ -52,6 +61,7 @@ export class TaskRunner {
       if (signal.aborted) throw new Error('Cancelled');
 
       Object.assign(run, result);
+      if (readonly) this.workspace.verifyReadOnly(workspace);
       run.files = readonly ? [] : this.workspace.integrateRun(mission, workspace);
 
       const needsRepair = isReviewRole(task.role) && !/^PASS(?:\r?\n|$)/.test(result.answer.trim());

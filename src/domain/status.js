@@ -1,5 +1,7 @@
 export const MissionStatus = Object.freeze({
   AWAITING_APPROVAL: 'Awaiting approval',
+  SCHEDULED: 'Scheduled',
+  QUEUED: 'Queued',
   RUNNING: 'Running',
   CANCELLING: 'Cancelling',
   CANCELLED: 'Cancelled',

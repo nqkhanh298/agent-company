@@ -1,5 +1,5 @@
-import { readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, statSync, rmSync, existsSync, lstatSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { copy, manifest, merge, changes } from './file-snapshot.js';
 
@@ -36,6 +36,19 @@ export class MissionWorkspace {
 
   initialize(mission) {
     try {
+      if (mission.snapshotPending) {
+        // Only the two application-owned snapshot directories are rebuilt.
+        const root = resolve(this.directory);
+        const missionRoot = resolve(root, mission.id);
+        if (
+          dirname(missionRoot) !== root ||
+          (existsSync(missionRoot) && lstatSync(missionRoot).isSymbolicLink())
+        ) {
+          throw new Error('Invalid mission snapshot directory');
+        }
+        rmSync(this.original(mission), { recursive: true, force: true });
+        rmSync(this.integrated(mission), { recursive: true, force: true });
+      }
       copy(mission.project, this.original(mission));
       mission.base = manifest(this.original(mission));
       copy(this.original(mission), this.integrated(mission));
@@ -55,6 +68,12 @@ export class MissionWorkspace {
 
   integrateRun(mission, workspace) {
     return merge(workspace.directory, this.integrated(mission), workspace.base);
+  }
+
+  verifyReadOnly(workspace) {
+    if (changes(workspace.base, manifest(workspace.directory)).length) {
+      throw new Error('Read-only agent changed the reviewed artifact');
+    }
   }
 
   publish(mission) {

@@ -1,5 +1,6 @@
 import { byId, escapeHtml } from '../dom.js';
 import { taskStatus, taskReason } from './mission-display.js';
+import { markdownPreview } from '../markdown.js';
 
 function taskLevels(tasks) {
   const byId = new Map(tasks.map((task) => [task.id, task]));
@@ -30,7 +31,7 @@ export function renderSwarm(store, { onTask, onEvent }) {
       .filter((task) => levels.get(task.id) === index)
       .map((task) => {
         const { label, tone } = taskStatus(task, store.connected);
-        return `<button class="swarm-node ${store.selectedTaskId === task.id ? 'is-selected' : ''}" data-task="${escapeHtml(task.id)}"><span class="node-role">${escapeHtml(task.role)}</span><strong>${escapeHtml(task.title)}</strong><span class="task-state ${tone}"><i class="status-dot ${tone}"></i>${escapeHtml(label)}</span><small>${escapeHtml(taskReason(store.selectedMission, task))}</small></button>`;
+        return `<button class="swarm-node ${store.selectedTaskId === task.id ? 'is-selected' : ''}" data-task="${escapeHtml(task.id)}"><span class="node-role">${escapeHtml(task.role)}</span><strong>${escapeHtml(task.title)}</strong><span class="task-state ${tone}"><i class="status-dot ${tone}"></i>${escapeHtml(label)}</span><small>${escapeHtml(markdownPreview(taskReason(store.selectedMission, task)))}</small></button>`;
       })
       .join('');
     return `<div class="swarm-column">${cards}</div>`;
@@ -67,7 +68,7 @@ export function renderSwarm(store, { onTask, onEvent }) {
     events
       .map(
         (event) =>
-          `<button class="edge-link event-link" data-event="${escapeHtml(event.id)}">${escapeHtml(event.taskId || event.detail?.author || 'COO')} · ${escapeHtml(event.type)} <small>${escapeHtml(event.message.slice(0, 100))}</small></button>`
+          `<button class="edge-link event-link" data-event="${escapeHtml(event.id)}">${escapeHtml(event.taskId || event.detail?.author || 'COO')} · ${escapeHtml(event.type)} <small>${escapeHtml(markdownPreview(event.message, 100))}</small></button>`
       )
       .join('');
   for (const button of byId('swarmEdges').querySelectorAll('[data-target]')) {

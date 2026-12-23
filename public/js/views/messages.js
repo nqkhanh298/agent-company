@@ -1,4 +1,5 @@
 import { byId, escapeHtml } from '../dom.js';
+import { renderMarkdown, markdownPreview } from '../markdown.js';
 
 function channelEvents(mission, channel) {
   const taskId = channel.startsWith('dm:') ? channel.slice(3) : null;
@@ -70,7 +71,7 @@ export function renderMessages(store, onChannel) {
             : 'COO · hệ thống');
         const version = event.detail?.version ? ' · Quyết định v' + event.detail.version : '';
         const missionLabel = store.channel === 'project' ? ' · ' + event.missionId.slice(0, 8) : '';
-        return `<article class="chat-message"><div><b>${escapeHtml(author + version)}</b><small>${escapeHtml(new Date(event.time).toLocaleString() + missionLabel)}</small></div><p>${escapeHtml(event.message)}</p></article>`;
+        return `<article class="chat-message"><div class="chat-message-heading"><b>${escapeHtml(author + version)}</b><small>${escapeHtml(new Date(event.time).toLocaleString() + missionLabel)}</small></div>${renderMarkdown(event.message)}</article>`;
       })
       .join('') || '<p class="muted">Chưa có trao đổi trong kênh này.</p>';
   if (nearBottom) feed.scrollTop = feed.scrollHeight;
@@ -91,17 +92,24 @@ export function renderNotices(store, onTask, onAction) {
   const notices = [];
   if (mission?.status === 'Awaiting approval')
     notices.push({ label: 'Kế hoạch đang chờ CEO duyệt', action: 'start' });
-  if (mission?.status === 'Acceptance')
+  if (mission?.status === 'Acceptance') {
     notices.push({ label: 'Bản tích hợp đang chờ nghiệm thu', action: 'approve' });
+    const failure = mission.events.at(-1);
+    if (failure?.type === 'publication.failed')
+      notices.push({ label: markdownPreview(failure.message) });
+  }
   if (['Blocked', 'Paused', 'Changes requested'].includes(mission?.status)) {
     const stopped = mission.events
       .slice()
       .reverse()
       .find((event) => ['mission.stopped', 'mission.interrupted'].includes(event.type));
-    notices.push({ label: stopped?.message || mission.status, action: 'start' });
+    notices.push({
+      label: stopped ? markdownPreview(stopped.message) : mission.status,
+      action: 'start'
+    });
   }
   for (const task of mission?.tasks || [])
-    if (['Blocked', 'Review'].includes(task.status))
+    if (mission.status !== 'Cancelled' && ['Blocked', 'Review'].includes(task.status))
       notices.push({ label: task.role + ' · ' + task.status, taskId: task.id });
   byId('noticeCount').textContent = notices.length;
   byId('notices').replaceChildren(

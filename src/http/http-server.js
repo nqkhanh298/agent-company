@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { MissionController } from './mission-controller.js';
 import { ProjectController } from './project-controller.js';
+import { StudioController } from './studio-controller.js';
 import { WindowsFolderPicker } from '../infrastructure/workspace/windows-folder-picker.js';
 import { serveStaticFile } from './static-files.js';
 import { sendJson, readJsonBody, isSameOrigin, hasJsonContentType } from './http-response.js';
@@ -17,6 +18,7 @@ export function createHttpServer(
 ) {
   const controller = new MissionController(company);
   const projectController = new ProjectController(folderPicker);
+  const studioController = new StudioController(company.studio);
 
   return createServer(async (request, response) => {
     try {
@@ -24,6 +26,7 @@ export function createHttpServer(
 
       if (request.method === 'GET') {
         if (pathname === MISSION_LIST_PATH) return controller.list(response);
+        if (pathname === '/api/studio') return studioController.list(response);
         return serveStaticFile(response, pathname, publicDirectory);
       }
 
@@ -38,6 +41,15 @@ export function createHttpServer(
       }
 
       const input = await readJsonBody(request);
+
+      if (pathname === '/api/studio/profiles') return studioController.saveProfile(response, input);
+      if (pathname === '/api/studio/activate')
+        return studioController.activateProfile(response, input);
+      if (pathname === '/api/studio/memories') return studioController.saveMemory(response, input);
+      if (pathname === '/api/studio/delete-memory')
+        return studioController.deleteMemory(response, input);
+      if (pathname === '/api/studio/templates')
+        return studioController.saveTemplate(response, input);
 
       if (pathname === '/api/projects/select-folder')
         return await projectController.selectFolder(response, input);

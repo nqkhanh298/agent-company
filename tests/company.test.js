@@ -135,6 +135,24 @@ test('cancellation waits for runner and preserves source', async () => {
   company.action(m.id, 'cancel');
   assert.equal((await wait(company, m.id)).status, 'Cancelled');
 });
+test('CEO can cancel a blocked mission and create a new mission', async () => {
+  const { project, company } = setup(async () => {
+    throw new Error('QA unavailable');
+  });
+  const mission = company.create({ project, goal: 'Change button color' });
+  company.start(mission.id);
+  const blocked = await wait(company, mission.id);
+  assert.equal(blocked.status, 'Blocked');
+  const cancelled = company.action(mission.id, 'cancel');
+  assert.equal(cancelled.status, 'Cancelled');
+  assert.equal(cancelled.attempts, blocked.attempts);
+  assert.throws(() => company.start(mission.id), /Cannot start/);
+  assert.match(readFileSync(join(project, 'index.html'), 'utf8'), /red/);
+  const next = company.create({ project, goal: 'Change button text' });
+  assert.equal(next.status, 'Awaiting approval');
+  assert.notEqual(next.id, mission.id);
+  company.close();
+});
 test('mixed team uses contract, parallel writers and QA on integrated changes', async () => {
   let active = 0,
     peak = 0,

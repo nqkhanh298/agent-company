@@ -5,6 +5,7 @@ import { renderSwarm, drawConnections } from './views/swarm.js';
 import { renderInspector } from './views/inspector.js';
 import { renderMessages, renderNotices } from './views/messages.js';
 import { bindToolWindowDrag } from './office/tool-window.js';
+import { StudioView } from './views/studio.js';
 
 const REFRESH_INTERVAL_MS = 1000;
 const TOOL_PANELS = [
@@ -19,6 +20,11 @@ export class MissionController {
     this.api = api;
     this.store = store;
     this.refreshing = false;
+    this.studio = new StudioView(api, store, (frame) => {
+      store.replay = frame;
+      document.body.classList.toggle('replaying', !!frame);
+      this.renderOfficeScene();
+    });
   }
 
   async start() {
@@ -57,26 +63,50 @@ export class MissionController {
     if (!store.hasChanged()) return;
     const onTask = (taskId, role) => this.selectTask(taskId, role);
     const onAction = (action) => this.performAction(action);
-    renderOfficeWidgets(store, { onSelect: (id) => this.select(id), onAction, onTask });
-    renderOffice(store, {
+    renderOfficeWidgets(store, {
+      onSelect: (id) => this.select(id),
+      onAction,
       onTask,
-      onMeeting: () => this.openChannel('meeting'),
-      onNewMission: () => byId('createDialog').showModal()
+      onPriority: (id, priority) => this.submitAction(id, 'priority', priority)
     });
+    this.renderOfficeScene();
     renderSwarm(store, { onTask, onEvent: (id, target) => this.showEvent(id, target) });
     renderInspector(
       store,
       (channel) => this.openChannel(channel),
-      (panel) => this.openToolPanel(panel)
+      (panel) => this.openToolPanel(panel),
+      (role) => this.openToolPanel('team', role)
     );
     renderMessages(store, (channel) => this.openChannel(channel));
     renderNotices(store, onTask, onAction);
     this.renderProjects();
+    this.studio.update();
     byId('actions')
       .querySelectorAll('button')
       .forEach((button) => (button.disabled = !store.connected));
     byId('messageForm').querySelector('button[type=submit]').disabled =
       !store.connected || !store.selectedMission;
+  }
+
+  renderOfficeScene() {
+    renderOffice(this.store, {
+      onTask: (taskId, role, missionId) => {
+        if (this.store.replay) return;
+        if (missionId && missionId !== this.store.selectedId) {
+          const mission = this.store.missions.find(({ id }) => id === missionId);
+          if (!mission) return;
+          if (this.store.projectFilter && this.store.projectFilter !== mission.project)
+            this.store.projectFilter = '';
+          this.select(missionId);
+        }
+        this.selectTask(taskId, role);
+      },
+      onMeeting: () => this.openChannel('meeting'),
+      onNewMission: () => {
+        this.studio.close();
+        byId('createDialog').showModal();
+      }
+    });
   }
 
   renderProjects() {
@@ -87,9 +117,19 @@ export class MissionController {
       ...projects.map((project) => new Option(project.split(/[\\/]/).at(-1) || project, project))
     );
     select.value = this.store.projectFilter;
+    const templates = byId('teamTemplate');
+    const selected = templates.value;
+    templates.replaceChildren(
+      new Option('COO tự chọn', 'auto'),
+      ...this.store.templates.map(({ id, name }) => new Option(name, id))
+    );
+    if ([...templates.options].some(({ value }) => value === selected)) templates.value = selected;
   }
 
   select(id) {
+    const mission = this.store.missions.find((item) => item.id === id);
+    if (mission && this.store.projectFilter && this.store.projectFilter !== mission.project)
+      this.store.projectFilter = '';
     this.store.select(id);
     byId('messageText').value = '';
     this.render();
@@ -114,8 +154,9 @@ export class MissionController {
     this.openToolPanel('messages');
   }
 
-  openToolPanel(panel) {
+  openToolPanel(panel, role) {
     const previous = this.store.openPanel;
+    if (previous === 'team' && panel !== 'team') this.studio.close();
     const shouldRestoreFocus = !panel && byId('officeToolWindow').contains(document.activeElement);
     this.store.openPanel = panel;
     byId('officeToolWindow').hidden = !panel;
@@ -131,6 +172,7 @@ export class MissionController {
     }
     this.store.invalidate();
     this.render();
+    if (panel === 'team') void this.studio.open(role ? 'profiles' : this.studio.tab, role);
     if (shouldRestoreFocus) {
       const button = TOOL_PANELS.find(([, , key]) => key === previous);
       byId(button?.[0] || 'officeNav').focus();
@@ -200,7 +242,10 @@ export class MissionController {
     const missions = this.store.missions.filter((item) => item.id !== mission.id);
     missions.unshift(mission);
     this.store.update({ missions, agents: this.store.agents });
-    if (previousId === undefined || this.store.selectedId === previousId)
+    if (
+      mission.status !== 'Cancelled' &&
+      (previousId === undefined || this.store.selectedId === previousId)
+    )
       this.store.select(mission.id);
     this.render();
   }
@@ -211,9 +256,23 @@ export class MissionController {
     byId('newMission').onclick = byId('officeNewMission').onclick = () => dialog.showModal();
     byId('closeDialog').onclick = () => dialog.close();
     this.bindProjectFolderPicker(form);
+    const autonomy = byId('missionAutonomy');
+    const updateAutonomy = () => {
+      byId('autonomyHint').textContent = {
+        supervised: 'CEO duyệt kế hoạch và nghiệm thu thay đổi.',
+        semi: 'Tự động bắt đầu khi đến lịch. CEO duyệt thay đổi trước khi áp dụng.',
+        autonomous:
+          'Cho phép tự động áp dụng file vào project sau khi kiểm thử và review độc lập đạt.'
+      }[autonomy.value];
+      form.querySelector('button[type=submit]').textContent =
+        autonomy.value === 'supervised' ? 'Lập kế hoạch' : 'Giao mission tự động';
+    };
+    autonomy.onchange = updateAutonomy;
+    form.addEventListener('reset', () => queueMicrotask(updateAutonomy));
     form.onsubmit = async (event) => {
       event.preventDefault();
       const input = Object.fromEntries(new FormData(form));
+      if (input.scheduledFor) input.scheduledFor = new Date(input.scheduledFor).toISOString();
       try {
         const mission = await this.api.create(input);
         dialog.close();
@@ -279,7 +338,10 @@ export class MissionController {
 
   bindToolPanels() {
     const close = () => this.openToolPanel(null);
-    byId('officeNav').onclick = close;
+    byId('officeNav').onclick = () => {
+      if (this.store.selectedMission?.status === 'Cancelled') this.select(null);
+      close();
+    };
     byId('closeOfficeTool').onclick = close;
     for (const [buttonId, , key] of TOOL_PANELS) {
       byId(buttonId).onclick = () => this.openToolPanel(this.store.openPanel === key ? null : key);
@@ -302,7 +364,7 @@ export class MissionController {
     byId('projectFilter').onchange = (event) => {
       this.store.projectFilter = event.target.value;
       if (!this.store.visibleMissions.some((mission) => mission.id === this.store.selectedId))
-        this.store.select(this.store.visibleMissions[0]?.id);
+        this.store.select(this.store.defaultMissionId);
       this.render();
     };
     byId('departmentFilter').onchange = (event) => {

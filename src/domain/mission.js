@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { plan, validate } from './swarm-plan.js';
 import { MissionStatus, TaskStatus, RunStatus } from './status.js';
+import { missionOptions } from './operations.js';
 
 /**
  * @typedef {object} MissionInput
@@ -17,6 +18,8 @@ import { MissionStatus, TaskStatus, RunStatus } from './status.js';
  * @property {string} [finished]
  * @property {string} [answer]
  * @property {object|null} [usage]
+ * @property {import('./studio.js').SpecialistProfile} [profile] Profile used during execution.
+ * @property {string[]} [memoryIds] Scoped memory references used in the prompt.
  * @property {string[]} [files]
  */
 
@@ -30,6 +33,7 @@ import { MissionStatus, TaskStatus, RunStatus } from './status.js';
  * @property {string} status
  * @property {Run[]} runs
  * @property {number} index
+ * @property {import('./studio.js').SpecialistProfile} [profile] Assigned profile snapshot.
  */
 
 /**
@@ -42,6 +46,7 @@ import { MissionStatus, TaskStatus, RunStatus } from './status.js';
  * @property {string} [taskId]
  * @property {string} [runId]
  * @property {object} [detail]
+ * @property {{status: string, tasks: {id: string, status: string}[]}} [state] Replay snapshot.
  */
 
 /**
@@ -84,12 +89,13 @@ const STARTABLE_STATUSES = [
  * @param {MissionInput} input
  * @returns {Mission}
  */
-export function createMission({ project, goal, constraints = '' }) {
+export function createMission(input, template = null) {
+  const { project, goal, constraints = '' } = input;
   if (typeof goal !== 'string' || !goal.trim() || typeof project !== 'string') {
     throw new Error('Project and goal required');
   }
 
-  const tasks = plan(goal);
+  const tasks = plan(goal, template?.roles);
   validate(tasks);
 
   return {
@@ -97,6 +103,10 @@ export function createMission({ project, goal, constraints = '' }) {
     project,
     goal,
     constraints,
+    ...missionOptions(input),
+    createdAt: new Date().toISOString(),
+    teamTemplate: template,
+    snapshotPending: true,
     status: MissionStatus.AWAITING_APPROVAL,
     tasks,
     events: [],
@@ -182,6 +192,10 @@ export function appendEvent(mission, type, message, details = {}) {
     time: new Date().toISOString(),
     type,
     message,
+    state: {
+      status: mission.status,
+      tasks: mission.tasks.map(({ id, status }) => ({ id, status }))
+    },
     ...details
   };
 

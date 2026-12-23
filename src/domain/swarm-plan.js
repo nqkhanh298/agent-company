@@ -42,8 +42,8 @@ function getReason(role) {
   return 'Chuyên môn phù hợp mục tiêu';
 }
 
-export function plan(goal) {
-  const roles = selectRoles(goal);
+export function plan(goal, teamRoles) {
+  const roles = teamRoles || selectRoles(goal);
   return roles.map((role, index) => ({
     id: role,
     role,

@@ -10,9 +10,17 @@ const STATIC_FILES = new Map([
   ['/office-world.css', 'office-world.css'],
   ['/js/api.js', 'js/api.js'],
   ['/js/dom.js', 'js/dom.js'],
+  ['/js/markdown.js', 'js/markdown.js'],
+  ['/markdown.css', 'markdown.css'],
+  ['/studio.css', 'studio.css'],
+  ['/js/views/studio.js', 'js/views/studio.js'],
+  ['/js/views/team-templates.js', 'js/views/team-templates.js'],
+  ['/js/usage.js', 'js/usage.js'],
+  ['/js/replay.js', 'js/replay.js'],
   ['/js/mission-store.js', 'js/mission-store.js'],
   ['/js/mission-controller.js', 'js/mission-controller.js'],
   ['/js/views/office-widgets.js', 'js/views/office-widgets.js'],
+  ['/js/views/operations.js', 'js/views/operations.js'],
   ['/js/views/kanban.js', 'js/views/kanban.js'],
   ['/js/views/delivery.js', 'js/views/delivery.js'],
   ['/js/views/office.js', 'js/views/office.js'],
@@ -26,11 +34,14 @@ const STATIC_FILES = new Map([
   ['/js/office/scene.js', 'js/office/scene.js'],
   ['/js/office/activities.js', 'js/office/activities.js'],
   ['/js/office/navigation.js', 'js/office/navigation.js'],
+  ['/js/office/pool-motion.js', 'js/office/pool-motion.js'],
   ['/js/office/tool-window.js', 'js/office/tool-window.js']
 ]);
 const VENDOR_FILES = new Map([
-  ['/vendor/three/three.module.js', 'three.module.js'],
-  ['/vendor/three/three.core.js', 'three.core.js']
+  ['/vendor/three/three.module.js', 'three/build/three.module.js'],
+  ['/vendor/three/three.core.js', 'three/build/three.core.js'],
+  ['/vendor/marked/marked.esm.js', 'marked/lib/marked.esm.js'],
+  ['/vendor/dompurify/purify.es.mjs', 'dompurify/dist/purify.es.mjs']
 ]);
 
 const CONTENT_TYPES = {
@@ -42,7 +53,7 @@ const CONTENT_TYPES = {
 export function serveStaticFile(response, pathname, publicDirectory) {
   const vendorFile = VENDOR_FILES.get(pathname);
   if (vendorFile) {
-    const contents = readFileSync(join('node_modules', 'three', 'build', vendorFile));
+    const contents = readFileSync(join('node_modules', vendorFile));
     response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
     return response.end(contents);
   }

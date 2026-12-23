@@ -6,6 +6,45 @@ import { join } from 'node:path';
 import { createCompany } from '../src/company.js';
 import { MissionStore } from '../public/js/mission-store.js';
 import { OfficeNavigation, obstacle } from '../public/js/office/navigation.js';
+import { PoolMotion, SHOT_TIME } from '../public/js/office/pool-motion.js';
+import { OfficeActivities } from '../public/js/office/activities.js';
+
+test('idle walking uses the original speed and the break starts after arrival', () => {
+  const station = {
+    x: 0,
+    z: 0,
+    role: 'FE',
+    data: { connected: true, tone: 'idle' },
+    character: { body: { position: { x: 0, z: 0.99 }, rotation: {} }, animate() {} },
+    anchor: { set() {} }
+  };
+  const activities = new OfficeActivities([station], new OfficeNavigation([]));
+  activities.assign([station], { pose: 'pool', spots: [[4, 0.99, 0]] });
+  activities.step(0, 0.1, false);
+  assert.ok(Math.abs(station.character.body.position.x - 0.35) < 0.001);
+  assert.equal(station.activity.arrivedAt, null);
+  activities.step(12_000, 0.1, false);
+  assert.ok(station.activity);
+});
+
+test('pool balls wait for cue contact, collide, and settle within the table', () => {
+  const motion = new PoolMotion();
+  const initial = motion.balls.map((ball) => [ball.x, ball.z]);
+  motion.update(SHOT_TIME - 0.1);
+  assert.deepEqual(
+    motion.balls.map((ball) => [ball.x, ball.z]),
+    initial
+  );
+  motion.update(SHOT_TIME + 1);
+  assert.ok(motion.balls.slice(1).some((ball, index) => ball.x !== initial[index + 1][0]));
+  motion.update(SHOT_TIME + 7);
+  assert.ok(
+    motion.balls.every(
+      (ball) =>
+        Math.hypot(ball.vx, ball.vz) < 0.01 && Math.abs(ball.x) <= 1.25 && Math.abs(ball.z) <= 0.62
+    )
+  );
+});
 
 test('office navigation routes around a wall and never falls back to walking through it', () => {
   const navigation = new OfficeNavigation([obstacle(0, 0, 0.12, 4.8)]);
@@ -99,4 +138,48 @@ test('selection and connection state are shared across office panels, stale snap
   assert.equal(store.selectedMission.events.length, 1);
   store.connected = false;
   assert.equal(store.selectedTask.status, 'Blocked');
+});
+
+test('cancelling the selected mission clears the office and keeps history accessible', () => {
+  const values = new Map([['mission', 'current']]);
+  const storage = {
+    getItem: (key) => values.get(key),
+    setItem: (key, value) => values.set(key, value)
+  };
+  const mission = {
+    id: 'current',
+    project: 'example',
+    status: 'Running',
+    tasks: [{ id: 'FE' }],
+    events: []
+  };
+  const other = { id: 'older', project: 'example', status: 'Blocked', tasks: [], events: [] };
+  const store = new MissionStore(storage);
+  const update = (current) => store.update({ missions: [current, other], agents: [] });
+  update(mission);
+  store.selectTask('FE', 'FE');
+  update({ ...mission, status: 'Cancelling', events: [{ id: 'e1' }] });
+  assert.equal(store.selectedId, mission.id);
+  const cancelled = { ...mission, status: 'Cancelled', events: [{ id: 'e1' }, { id: 'e2' }] };
+  update(cancelled);
+  assert.equal(store.selectedMission, undefined);
+  assert.equal(store.selectedTaskId, null);
+  assert.equal(store.selectedAgent, null);
+  assert.equal(values.get('mission'), '');
+  update(mission);
+  assert.equal(store.selectedMission, undefined);
+  assert.equal(store.visibleMissions.length, 2);
+  store.select(mission.id);
+  update(cancelled);
+  assert.equal(store.selectedMission.status, 'Cancelled');
+  assert.equal(values.get('mission'), '');
+  const reopened = new MissionStore(storage);
+  reopened.update({ missions: [cancelled, other], agents: [] });
+  assert.equal(reopened.selectedMission, undefined);
+  values.set('mission', mission.id);
+  const legacy = new MissionStore(storage);
+  legacy.update({ missions: [cancelled, other], agents: [] });
+  assert.equal(legacy.selectedMission, undefined);
+  legacy.select(other.id);
+  assert.equal(legacy.selectedMission.status, 'Blocked');
 });

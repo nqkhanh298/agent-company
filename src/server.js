@@ -7,6 +7,15 @@ const port = Number(process.env.PORT || 4173);
 const company = createCompany(directory);
 
 export const server = createHttpServer(company);
+const scheduleTimer = setInterval(() => {
+  try {
+    company.tick();
+  } catch (error) {
+    console.error('Company scheduling failed:', error.message);
+  }
+}, 1000);
+scheduleTimer.unref();
+server.on('close', () => clearInterval(scheduleTimer));
 server.listen(port, '127.0.0.1', () => {
   console.log('Agent Company · http://127.0.0.1:' + server.address().port);
 });

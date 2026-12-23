@@ -13,8 +13,8 @@ const BREAKS = [
     label: 'Đang chơi bi-a',
     pose: 'pool',
     spots: [
-      [-7.8, 6.6, Math.PI / 2],
-      [-4.5, 6.6, -Math.PI / 2]
+      [-7.9, 6.6, -Math.PI / 2],
+      [-5, 8.0, 0]
     ]
   }
 ];
@@ -30,32 +30,48 @@ export class OfficeActivities {
     this.navigation = navigation;
     this.nextBreak = 0;
     this.breakIndex = 0;
-    this.lastEvent = 0;
+    this.lastEvents = new Map();
   }
 
-  update(data, missionId, events) {
-    for (const station of this.stations)
-      station.data = data.find((item) => item.role === station.role);
-    if (this.missionId !== missionId) {
-      this.missionId = missionId;
-      this.lastEvent = events.at(-1)?.sequence || 0;
-      for (const station of this.stations) station.activity = null;
-      return;
+  update(data, missions, replay = false) {
+    const changedMode = this.replay !== replay;
+    this.replay = replay;
+    for (const station of this.stations) {
+      const next = data.find((item) => item.role === station.role);
+      if (changedMode || replay || station.data?.missionId !== next?.missionId)
+        station.activity = null;
+      station.data = next;
     }
+    if (replay) return;
+    for (const mission of missions) {
+      const last = changedMode ? undefined : this.lastEvents.get(mission.id);
+      this.lastEvents.set(mission.id, mission.events.at(-1)?.sequence || 0);
+      if (last === undefined) continue;
+      this.animateEvents(
+        mission.id,
+        mission.events.filter((event) => event.sequence > last)
+      );
+    }
+  }
 
+  animateEvents(missionId, events) {
     for (const event of events) {
-      if (event.sequence <= this.lastEvent) continue;
-      this.lastEvent = event.sequence;
       const channel = event.detail?.channel;
       const directMessage = event.type === 'communication.message' && channel?.startsWith('dm:');
       if (event.type !== 'run.started' && !directMessage) continue;
       const taskId = directMessage ? channel.slice(3) : event.taskId;
-      const recipient = this.stations.find((station) => station.data?.taskId === taskId);
+      const recipient = this.stations.find(
+        (station) =>
+          station.data?.taskId === taskId &&
+          (!station.data.missionId || station.data.missionId === missionId)
+      );
       if (!recipient) continue;
       const sender =
         this.stations.find(
           (station) =>
-            event.detail?.handoffFrom && station.data?.taskId === event.detail.handoffFrom
+            event.detail?.handoffFrom &&
+            station.data?.taskId === event.detail.handoffFrom &&
+            (!station.data.missionId || station.data.missionId === missionId)
         ) || this.stations.find((station) => station.role === 'COO');
       this.assign(
         [sender, recipient],
@@ -68,20 +84,26 @@ export class OfficeActivities {
           pose: 'talk',
           spots: MEETING_SPOTS
         },
-        performance.now(),
         true
       );
     }
   }
 
-  assign(stations, activity, now, work = false) {
+  assign(stations, activity, work = false) {
     stations.forEach((station, index) => {
       if (station)
-        station.activity = { ...activity, spot: activity.spots[index], until: now + 11_000, work };
+        station.activity = {
+          ...activity,
+          pose: activity.pose === 'pool' && index === 1 ? 'stand' : activity.pose,
+          spot: activity.spots[index],
+          arrivedAt: null,
+          work
+        };
     });
   }
 
   step(time, delta, reduced) {
+    reduced ||= this.replay;
     if (!this.nextBreak) this.nextBreak = time + 1500;
     if (!reduced && time >= this.nextBreak) {
       const activity = BREAKS[this.breakIndex++ % BREAKS.length];
@@ -93,7 +115,9 @@ export class OfficeActivities {
           ['idle', 'waiting', 'done'].includes(station.data.tone) &&
           station.data.connected
       );
-      this.assign(resting.slice(0, activity.spots.length), activity, time);
+      if (!this.stations.some((station) => station.activity?.label === activity.label)) {
+        this.assign(resting.slice(0, activity.spots.length), activity);
+      }
       this.nextBreak = time + 5500;
     }
 
@@ -103,7 +127,7 @@ export class OfficeActivities {
       if (
         reduced ||
         !data?.connected ||
-        time >= station.activity?.until ||
+        (station.activity?.arrivedAt != null && time - station.activity.arrivedAt >= 11_000) ||
         (data?.tone === 'working' && !station.activity?.work)
       )
         station.activity = null;
@@ -140,13 +164,17 @@ export class OfficeActivities {
         body.rotation.y = facing;
       }
       const arrived = Math.hypot(x - body.position.x, z - body.position.z) < 0.001;
+      if (activity && arrived && activity.arrivedAt === null) activity.arrivedAt = time;
+      if (activity && !arrived && !waypoint) station.activity = null;
       const pose = walking
         ? 'walk'
         : !arrived
           ? 'stand'
           : activity?.pose || (station.working ? 'work' : 'sit');
       station.pose = pose;
-      station.character.animate(time / 1000, pose, reduced);
+      station.activityElapsed =
+        activity?.arrivedAt == null ? 0 : (time - activity.arrivedAt) / 1000;
+      station.character.animate(time / 1000, pose, reduced, station.activityElapsed);
       station.anchor.set(
         body.position.x,
         ['sit', 'work'].includes(pose) ? 2.04 : 2.36,

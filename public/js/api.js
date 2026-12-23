@@ -15,6 +15,24 @@ async function request(path, data) {
 }
 
 export const missionApi = {
+  studio() {
+    return request('/api/studio');
+  },
+  saveProfile(input) {
+    return request('/api/studio/profiles', input);
+  },
+  activateProfile(id) {
+    return request('/api/studio/activate', { id });
+  },
+  saveMemory(input) {
+    return request('/api/studio/memories', input);
+  },
+  saveTemplate(input) {
+    return request('/api/studio/templates', input);
+  },
+  deleteMemory(id) {
+    return request('/api/studio/delete-memory', { id });
+  },
   list() {
     return request('/api/missions');
   },

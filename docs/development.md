@@ -8,6 +8,9 @@
 - Change snapshot and merge rules in `src/infrastructure/workspace/`.
 - Change office layout, character poses, activities, and navigation in `public/js/office/`.
 - Change the HUD and floating panels in `public/js/views/`. Register new assets with the HTTP static-file allowlist.
+- Render agent evidence and messages through `public/js/markdown.js`. Marked parses Markdown and DOMPurify restricts the resulting HTML to text-formatting elements. Raw HTML is escaped and remote images are excluded.
+- Change specialist profiles and scoped memory in `src/domain/studio.js` and `src/application/studio-service.js`. Usage and replay helpers live in `public/js/usage.js` and `public/js/replay.js`.
+- Change company-wide slot and role dispatch in `src/application/company-dispatcher.js`, and scheduling, recurrence and mission admission in `src/application/mission-service.js`. Additional runtime adapters are routed by `src/infrastructure/runtime/runtime-router.js`. See [Phase 4](phase4.md).
 
 ## Local checks
 

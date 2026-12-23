@@ -1,7 +1,8 @@
 import { byId, escapeHtml } from '../dom.js';
 import { taskStatus, taskReason } from './mission-display.js';
+import { renderMarkdown, markdownElement } from '../markdown.js';
 
-export function renderInspector(store, onMessage, onPanel) {
+export function renderInspector(store, onMessage, onPanel, onStudio) {
   const task = store.selectedTask;
   const mission = store.selectedMission;
   const role = task?.role || store.selectedAgent;
@@ -28,26 +29,27 @@ export function renderInspector(store, onMessage, onPanel) {
   byId('taskDetails').innerHTML =
     `<div class="inspector-identity"><span class="agent-avatar">${escapeHtml(role.slice(0, 2))}</span><div><h3>${escapeHtml(role)}</h3><p class="muted">${escapeHtml(profile?.[1] || '')}</p></div></div>
     <span class="task-state ${tone}"><i class="status-dot ${tone}"></i>${escapeHtml(label)}</span>
-    <h3>Đầu việc</h3><p>${escapeHtml(task?.title || '—')}</p><p class="muted">${escapeHtml(reason)}</p>
+    <h3>Đầu việc</h3><p>${escapeHtml(task?.title || '—')}</p>${renderMarkdown(reason)}
     <h3>Phụ thuộc</h3><p>${escapeHtml(task?.dependencies.join(', ') || '—')}</p>
     <h3>File thay đổi</h3><p>${escapeHtml(run?.files?.join(', ') || '—')}</p>
-    <h3>Kết quả gần nhất</h3><pre class="run-evidence">${escapeHtml(run?.answer || 'Chưa có kết quả')}</pre>
+    <h3>Kết quả gần nhất</h3><div class="run-evidence">${renderMarkdown(run?.answer || 'Chưa có kết quả')}</div>
     <div class="inspector-tools">
+      ${role !== 'COO' ? '<button id="agentStudio">Agent Studio</button>' : ''}
       ${task ? '<button id="directMessage">Nhắn tin riêng</button><button id="taskSwarm">Luồng phụ thuộc</button>' : ''}
       ${role === 'COO' ? '<button id="cooTasks">Kế hoạch & bàn giao</button>' : ''}
     </div>
-    <h3>Sự kiện gần đây</h3>${events.map((event) => `<div class="inspector-event"><small>${escapeHtml(event.type)}</small><p>${escapeHtml(event.message)}</p></div>`).join('') || '<p class="muted">Chưa có sự kiện</p>'}`;
+    <h3>Sự kiện gần đây</h3>${events.map((event) => `<div class="inspector-event"><small>${escapeHtml(event.type)}</small>${renderMarkdown(event.message)}</div>`).join('') || '<p class="muted">Chưa có sự kiện</p>'}`;
   if (selectedEvent) {
     const section = document.createElement('section');
     const heading = document.createElement('h3');
     heading.textContent = selectedEvent.type;
-    const body = document.createElement('pre');
-    body.className = 'run-evidence';
-    body.textContent = selectedEvent.message;
+    const body = markdownElement(selectedEvent.message);
+    body.classList.add('run-evidence');
     section.append(heading, body);
     byId('taskDetails').prepend(section);
   }
   if (task) byId('directMessage').onclick = () => onMessage('dm:' + task.id);
   if (task) byId('taskSwarm').onclick = () => onPanel('swarm');
   if (role === 'COO') byId('cooTasks').onclick = () => onPanel('management');
+  if (role !== 'COO') byId('agentStudio').onclick = () => onStudio(role);
 }

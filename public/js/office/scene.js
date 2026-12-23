@@ -141,13 +141,26 @@ export class OfficeScene {
       }
       const label = station.label;
       label.dataset.task = data?.taskId || '';
+      label.dataset.mission = data?.missionId || '';
+      label.title = data?.project ? 'Project: ' + data.project : '';
       label.classList.toggle('is-selected', !!data?.selected);
       label.classList.toggle('blocked', data?.tone === 'blocked');
       label.hidden = !!data?.hidden;
-      label.querySelector('.world-agent-name').textContent = station.role;
+      label.querySelector('.world-agent-name').textContent =
+        data?.name === station.role || !data?.name
+          ? station.role
+          : station.role + ' · ' + data.name;
       label.querySelector('.world-agent-state span').textContent = data?.label || 'Rảnh';
       label.querySelector('.status-dot').className = 'status-dot ' + (data?.tone || 'idle');
-      label.onclick = () => onTask(data?.taskId || null, station.role);
+      let project = label.querySelector('.world-agent-project');
+      if (!project) {
+        project = document.createElement('small');
+        project.className = 'world-agent-project';
+        label.append(project);
+      }
+      project.textContent = data?.project || '';
+      project.hidden = !data?.project;
+      label.onclick = () => onTask(data?.taskId || null, station.role, data?.missionId);
       station.character.body.visible = !data?.hidden;
     });
     for (const area of this.areas) {
@@ -199,10 +212,8 @@ export class OfficeScene {
     const motionChanged = this.wasMoving !== moving;
     this.wasMoving = moving;
     if (!this.dirty && !moving && !motionChanged) return;
-    this.animatePool(
-      time / 1000,
-      !reduced && this.stations.some((station) => station.pose === 'pool')
-    );
+    const player = this.stations.find((station) => station.pose === 'pool');
+    this.animatePool(!reduced && player ? player.activityElapsed : null);
     try {
       this.renderer.render(this.scene, this.camera);
       for (const station of this.stations)

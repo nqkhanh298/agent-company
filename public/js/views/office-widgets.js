@@ -1,21 +1,36 @@
 import { byId, escapeHtml } from '../dom.js';
 import { renderKanban } from './kanban.js';
 import { renderDelivery } from './delivery.js';
+import { markdownElement } from '../markdown.js';
+import { renderOperations } from './operations.js';
 
 const ACTION_BUTTONS = {
-  'Awaiting approval': [['start', 'Duyệt & chạy']],
-  Blocked: [['start', 'Thử lại']],
-  Paused: [['start', 'Chạy lại sau khi kiểm tra tiến trình cũ']],
+  'Awaiting approval': [
+    ['start', 'Duyệt & chạy'],
+    ['cancel', 'Dừng mission']
+  ],
+  Scheduled: [['cancel', 'Hủy lịch']],
+  Queued: [['cancel', 'Dừng mission']],
+  Blocked: [
+    ['start', 'Thử lại'],
+    ['cancel', 'Dừng mission']
+  ],
+  Paused: [
+    ['start', 'Chạy lại sau khi kiểm tra tiến trình cũ'],
+    ['cancel', 'Dừng mission']
+  ],
   Running: [['cancel', 'Dừng']],
   Acceptance: [
     ['approve', 'Nghiệm thu & áp dụng'],
-    ['changes', 'Yêu cầu sửa']
+    ['changes', 'Yêu cầu sửa'],
+    ['cancel', 'Dừng mission']
   ],
   Accepted: [['continue', 'Tiếp tục phát triển']],
   'Changes requested': [['start', 'Chạy lại']]
 };
 
 function renderSummary(mission, tasks) {
+  byId('summary').hidden = !mission;
   const done = tasks.filter((task) => task.status === 'Done').length;
   const running = tasks.filter((task) => task.status === 'Working').length;
   const progress = tasks.length ? Math.round((done / tasks.length) * 100) + '%' : '—';
@@ -42,21 +57,27 @@ function renderHistory(store, onSelect) {
   const buttons = store.visibleMissions.map((mission) => {
     const button = document.createElement('button');
     button.textContent = mission.goal;
+    if (mission.status === 'Cancelled') button.textContent += ' · Đã hủy';
     button.className = mission.id === store.selectedId ? 'selected' : '';
     button.onclick = () => onSelect(mission.id);
     return button;
   });
 
-  byId('history').replaceChildren(...buttons);
+  const idle = document.createElement('button');
+  idle.textContent = 'Văn phòng';
+  idle.className = store.selectedId ? '' : 'selected';
+  idle.onclick = () => onSelect(null);
+  byId('history').replaceChildren(idle, ...buttons);
 }
 
-function renderTeam(agents) {
+function renderTeam(agents, roster) {
   byId('team').innerHTML = agents
     .map(
       ([role, title, department]) => `
     <div class="metric">
       <span class="pill">${escapeHtml(department)}</span>
       <strong>${escapeHtml(role)}</strong>
+      ${roster[role] && roster[role] !== role ? `<p><b>${escapeHtml(roster[role])}</b></p>` : ''}
       <p>${escapeHtml(title)}</p>
     </div>
   `
@@ -107,20 +128,20 @@ function renderEvents(events) {
       const type = document.createElement('b');
       type.textContent = event.type;
 
-      row.append(time, type, document.createTextNode(event.message));
+      row.append(time, type, markdownElement(event.message));
       return row;
     });
 
   byId('events').replaceChildren(...rows);
 }
 
-export function renderOfficeWidgets(store, { onSelect, onAction, onTask }) {
+export function renderOfficeWidgets(store, { onSelect, onAction, onTask, onPriority }) {
   const mission = store.selectedMission;
   const tasks = mission?.tasks || [];
 
   renderSummary(mission, tasks);
   renderHistory(store, onSelect);
-  renderTeam(store.agents);
+  renderTeam(store.agents, store.roster);
   renderMissionHeading(mission);
   renderActions(mission, onAction);
   renderKanban(
@@ -130,4 +151,5 @@ export function renderOfficeWidgets(store, { onSelect, onAction, onTask }) {
   );
   renderEvents(mission?.events || []);
   renderDelivery(mission);
+  renderOperations(store, onSelect, onPriority);
 }
