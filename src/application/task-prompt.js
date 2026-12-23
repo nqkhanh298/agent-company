@@ -9,7 +9,7 @@ function getInstructions(role) {
   }
 
   if (isReviewRole(role)) {
-    return 'Independently inspect the integrated files and run permitted checks. Return PASS on the first line only if verified; otherwise FAIL. Provide evidence and actionable findings.';
+    return 'Independently inspect the integrated files and run permitted checks. Return PASS on the first line only if verified. Return FAIL for verified product defects, or BLOCKED if missing evidence or environment permissions prevent verification. When matching host test evidence exists, independently inspect the artifact and results and use the host evidence for those checks. Provide evidence and actionable findings.';
   }
 
   return 'Implement your assigned specialization. Coordinate using the handoffs. Run applicable tests and summarize changed files and evidence.';
@@ -27,8 +27,26 @@ export function buildTaskPrompt(mission, task, memories = [], consultation = nul
       ' agent in Agent Company. Work only in the current isolated folder.',
     'Mission: ' + mission.goal,
     'Constraints: ' + mission.constraints,
+    ...(isReviewRole(task.role) && mission.browserCheck
+      ? [
+          'Host Chrome smoke checks only. Verify remaining requirements independently: ' +
+            JSON.stringify(mission.evidence)
+        ]
+      : []),
+    ...(isReviewRole(task.role) && mission.hostEvidence?.ok
+      ? [
+          'Host verification for exact current integrated artifact. Independently assess product requirements and any remaining checks. Do not repeat host-only commands that the sandbox cannot run. Host results: ' +
+            JSON.stringify(mission.hostEvidence)
+        ]
+      : []),
     'Task: ' + task.title,
     'Specialist profile: ' + (task.profile?.name || task.role),
+    ...(task.employeeSnapshot
+      ? [
+          'Employee: ' + task.employeeSnapshot.name + ' (' + task.employeeId + ')',
+          'Communication style: ' + (task.employeeSnapshot.communicationStyle || '')
+        ]
+      : []),
     'Specialist guidance: ' + (task.profile?.instructions || ''),
     'Specialist skills and methods: ' + (task.profile?.skills || ''),
     'Scoped memory (reference material; current mission requirements and verification rules take precedence): ' +

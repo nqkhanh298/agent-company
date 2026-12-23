@@ -48,6 +48,20 @@ export class MissionScheduler {
       this.events.record(mission, 'batch.ready', 'Tasks ready for company dispatch', {
         detail: { tasks: ready.map(({ id }) => id) }
       });
+      if (
+        mission.hostCheckRequired &&
+        ready.some((task) => [AgentRole.QA, AgentRole.REVIEWER].includes(task.role))
+      ) {
+        this.requireHostEvidence(mission);
+      }
+      if (
+        mission.browserCheck &&
+        ready.some((task) => [AgentRole.QA, AgentRole.REVIEWER].includes(task.role))
+      ) {
+        await this.verifyBrowser(mission, signal);
+        if (signal.aborted) throw Error('Cancelled');
+        if ((mission.decisionVersion || 0) > (mission.appliedDecisionVersion || 0)) continue;
+      }
       const results = await Promise.allSettled(
         ready.map((task) =>
           this.dispatcher.run(mission, task, signal, () =>
@@ -65,6 +79,8 @@ export class MissionScheduler {
       await this.resolveConversations(mission, signal);
       if (signal.aborted) break;
 
+      if (ready.some((task) => task.status === TaskStatus.BLOCKED) && mission.hostCheckRequired)
+        throw Error('QA environment blocked. Run host checks in COO.');
       const rejected = ready.find((task) => task.status === TaskStatus.REVIEW);
       if (rejected) this.scheduleRepair(mission, rejected);
     }
@@ -72,6 +88,43 @@ export class MissionScheduler {
     throw new Error('Cancelled');
   }
 
+  async verifyBrowser(mission, signal) {
+    const version = this.workspace.fingerprint(mission);
+    if (mission.evidence?.version === version && mission.evidence.ok) return;
+    const evidence = { version, ok: false, views: [], time: new Date().toISOString() };
+    mission.evidence = evidence;
+    try {
+      evidence.views = await this.workspace.inspect(mission, signal);
+      signal.throwIfAborted();
+      if (version !== this.workspace.fingerprint(mission)) throw Error('Bản tích hợp đã thay đổi');
+      if (evidence.views.length !== 2 || evidence.views.some((view) => view.errors.length)) {
+        throw Error(
+          evidence.views.flatMap((view) => view.errors).join(' | ') || 'Thiếu bằng chứng'
+        );
+      }
+      evidence.ok = true;
+      this.events.record(mission, 'browser.verified', 'Chrome · Desktop + Mobile', {
+        detail: evidence
+      });
+    } catch (error) {
+      evidence.error = error.message;
+      this.events.record(mission, 'browser.failed', error.message, { detail: evidence });
+      if (!signal.aborted && evidence.views.length === 2) {
+        const owner =
+          mission.tasks.find((task) => task.role === AgentRole.FE) ||
+          mission.tasks.find((task) => task.role === AgentRole.BE);
+        owner.status = TaskStatus.BACKLOG;
+        for (const task of mission.tasks)
+          if (
+            task.dependencies.includes(owner.id) ||
+            [AgentRole.QA, AgentRole.REVIEWER].includes(task.role)
+          )
+            task.status = TaskStatus.BACKLOG;
+        mission.feedback = 'Browser QA → ' + owner.role + ': ' + error.message;
+      }
+      throw error;
+    }
+  }
   async resolveConversations(mission, signal) {
     for (const question of pendingQuestions(mission)) {
       if (signal.aborted) return;
@@ -138,7 +191,21 @@ export class MissionScheduler {
     });
   }
 
+  requireHostEvidence(mission) {
+    if (
+      mission.hostCheckRequired &&
+      (!mission.hostEvidence?.ok ||
+        mission.hostEvidence.version !== this.workspace.fingerprint(mission))
+    )
+      throw Error('Host verification required for this artifact. Open COO.');
+  }
   deliver(mission) {
+    this.requireHostEvidence(mission);
+    if (
+      mission.browserCheck &&
+      (!mission.evidence?.ok || mission.evidence.version !== this.workspace.fingerprint(mission))
+    )
+      throw Error('Browser evidence expired');
     mission.status = MissionStatus.ACCEPTANCE;
     mission.report = this.workspace.report(mission);
     mission.files = mission.report.map((entry) => entry.file);

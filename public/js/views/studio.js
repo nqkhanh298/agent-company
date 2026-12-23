@@ -4,11 +4,18 @@ import { summarizeUsage } from '../usage.js';
 import { replayMission } from '../replay.js';
 import { taskStatus } from './mission-display.js';
 import { renderTeamTemplates } from './team-templates.js';
+import { OrganizationView } from './organization.js';
 
 const number = (value) => value.toLocaleString();
 const money = (value) => (value == null ? '—' : '$' + value.toFixed(6));
 const option = (value, label) => new Option(label, value);
-const scopeNames = { company: 'Công ty', project: 'Project', agent: 'Agent', mission: 'Mission' };
+const scopeNames = {
+  company: 'Công ty',
+  project: 'Project',
+  agent: 'Agent',
+  employee: 'Nhân viên',
+  mission: 'Mission'
+};
 
 export class StudioView {
   constructor(api, store, onReplay) {
@@ -20,6 +27,7 @@ export class StudioView {
     this.profileId = '';
     this.replayIndex = 0;
     this.content = byId('studioContent');
+    this.organization = new OrganizationView(api, this.content);
     for (const button of byId('studioTools').querySelectorAll('[data-studio-tab]')) {
       button.onclick = () => this.open(button.dataset.studioTab);
     }
@@ -31,9 +39,17 @@ export class StudioView {
     const request = Symbol();
     this.openRequest = request;
     try {
-      const state = await this.api.studio();
+      const [state, organization] = await Promise.all([
+        this.api.studio(),
+        tab === 'organization'
+          ? this.api.organization()
+          : tab === 'memory'
+            ? this.api.organization().catch(() => null)
+            : null
+      ]);
       if (this.openRequest !== request || this.store.openPanel !== 'team') return;
       this.state = state;
+      if (organization) this.organization.load(organization, state.profiles);
       if (role) this.profileId = this.state.active[role] || '';
       this.render();
     } catch (error) {
@@ -68,6 +84,7 @@ export class StudioView {
       button.classList.toggle('selected', button.dataset.studioTab === this.tab);
     }
     if (this.tab === 'profiles') this.renderProfiles();
+    if (this.tab === 'organization') this.organization.render();
     if (this.tab === 'templates')
       renderTeamTemplates(this.content, this.state, (form, input) =>
         this.mutate(form, () => this.api.saveTemplate(input))
@@ -181,10 +198,12 @@ export class StudioView {
 
   renderMemory() {
     const { memories, profiles } = this.state;
+    const employees = this.organization.state?.employees || [];
     this.content.innerHTML = `
       <p class="muted">Ghi lại quy tắc và kinh nghiệm. Agent nhận các ghi chú đúng phạm vi trong lượt thực thi tiếp theo.</p>
       <form id="memoryForm" class="studio-form">
         <label>Phạm vi <select name="scope">${Object.entries(scopeNames)
+          .filter(([key]) => key !== 'employee' || employees.length)
           .map(([key, label]) => `<option value="${key}">${label}</option>`)
           .join('')}</select></label>
         <label id="memoryTargetLabel">Đối tượng <select name="target"></select></label>
@@ -204,11 +223,13 @@ export class StudioView {
       const entries =
         scope === 'agent'
           ? profiles.map((profile) => option(profile.id, profile.role + ' · ' + profile.name))
-          : scope === 'project'
-            ? projects.map((mission) => option(mission.id, mission.project))
-            : scope === 'mission'
-              ? missions.map((mission) => option(mission.id, mission.goal))
-              : [];
+          : scope === 'employee'
+            ? employees.map((employee) => option(employee.id, employee.name + ' · ' + employee.id))
+            : scope === 'project'
+              ? projects.map((mission) => option(mission.id, mission.project))
+              : scope === 'mission'
+                ? missions.map((mission) => option(mission.id, mission.goal))
+                : [];
       fields.target.replaceChildren(...entries);
       if (entries.some(({ value }) => value === this.store.selectedId))
         fields.target.value = this.store.selectedId;
@@ -243,6 +264,10 @@ export class StudioView {
         ${renderMarkdown(note.text)}<div class="studio-actions"><button type="button">Sửa</button><button type="button">Xóa</button></div>`;
       const [edit, remove] = row.querySelectorAll('button');
       edit.onclick = () => {
+        if (note.scope === 'employee' && !employees.length) {
+          showToast('Không tải được danh sách nhân viên.');
+          return;
+        }
         editingId = note.id;
         fields.scope.value = note.scope;
         targets();

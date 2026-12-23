@@ -38,7 +38,7 @@ function renderDesk(role, store) {
   const selected =
     (mission?.id || null) === store.selectedId &&
     (task ? store.selectedTaskId === task.id : store.selectedAgent === role);
-  return `<button class="desk-station ${tone} ${selected ? 'is-selected' : ''}" data-role="${escapeHtml(role)}" data-task="${escapeHtml(task?.id || '')}" data-mission="${escapeHtml(mission?.id || '')}">
+  return `<button class="desk-station ${tone} ${selected ? 'is-selected' : ''}" data-role="${escapeHtml(role)}" data-task="${escapeHtml(task?.id || '')}" data-employee-id="${escapeHtml(task?.employeeId || '')}" data-mission="${escapeHtml(mission?.id || '')}">
       <span class="desk-scene" aria-hidden="true"><span class="desk"></span><span class="monitor"></span><span class="chair"></span><span class="character"><span class="character-hair"></span><span class="character-face"></span><span class="character-shirt"></span></span></span>
       <span class="desk-name">${escapeHtml(task?.profile?.name || store.roster[role] || role)}</span>
       <span class="desk-status"><i class="status-dot ${tone}"></i>${escapeHtml(label)}</span>
@@ -114,6 +114,7 @@ function updateScene() {
       name: task?.profile?.name || store.roster[role] || role,
       connected: store.connected,
       taskId: task?.id,
+      employeeId: task?.employeeId,
       missionId: assignment?.id,
       project:
         assignment?.id !== store.selectedId && !store.replay && status.tone === 'working'

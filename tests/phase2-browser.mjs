@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { spawn } from 'node:child_process';
+import { chromium } from 'playwright-core';
 import { createCompany } from '../src/company.js';
 import { createHttpServer } from '../src/http/http-server.js';
 
@@ -52,58 +52,18 @@ const folderPicker = {
 const server = createHttpServer(company, resolve('public'), folderPicker);
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const origin = 'http://127.0.0.1:' + server.address().port;
-const profile = join(root, 'profile');
-const chrome =
-  process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const child = spawn(
-  chrome,
-  [
-    '--headless',
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--window-size=1440,1000',
-    '--remote-debugging-port=0',
-    '--user-data-dir=' + profile,
-    origin
-  ],
-  { windowsHide: true, stdio: 'ignore' }
-);
-let socket;
+let browser;
 try {
-  const portFile = join(profile, 'DevToolsActivePort');
-  await waitUntil(() => existsSync(portFile), 'Chrome DevTools');
-  const port = readFileSync(portFile, 'utf8').split(/\r?\n/)[0];
-  const page = await waitUntil(
-    async () =>
-      (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(
-        (target) => target.type === 'page'
-      ),
-    'page'
-  );
-  socket = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => {
-    socket.addEventListener('open', resolve, { once: true });
-    socket.addEventListener('error', reject, { once: true });
+  browser = await chromium.launch({
+    ...(process.env.CHROME_PATH
+      ? { executablePath: process.env.CHROME_PATH }
+      : { channel: 'chrome' }),
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
   });
-  let sequence = 0;
-  const pending = new Map();
-  socket.addEventListener('message', (event) => {
-    const response = JSON.parse(event.data);
-    const handler = pending.get(response.id);
-    if (!handler) return;
-    pending.delete(response.id);
-    if (response.error) handler.reject(new Error(response.error.message));
-    else handler.resolve(response.result);
-  });
-  function command(method, params = {}) {
-    return new Promise((resolve, reject) => {
-      const id = ++sequence;
-      pending.set(id, { resolve, reject });
-      socket.send(JSON.stringify({ id, method, params }));
-    });
-  }
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const session = await page.context().newCDPSession(page);
+  await page.goto(origin);
+  const command = (method, params = {}) => session.send(method, params);
   async function evaluate(expression) {
     const response = await command('Runtime.evaluate', {
       expression,
@@ -124,10 +84,9 @@ try {
   // Hold the 3D module request on reload to verify that a slow startup never exposes the old layout.
   let pausedRequest;
   const capturePausedRequest = (event) => {
-    const response = JSON.parse(event.data);
-    if (response.method === 'Fetch.requestPaused') pausedRequest = response.params.requestId;
+    pausedRequest = event.requestId;
   };
-  socket.addEventListener('message', capturePausedRequest);
+  session.on('Fetch.requestPaused', capturePausedRequest);
   await command('Fetch.enable', {
     patterns: [{ urlPattern: '*/js/office/scene.js', requestStage: 'Request' }]
   });
@@ -141,7 +100,7 @@ try {
   );
   await command('Fetch.continueRequest', { requestId: pausedRequest });
   await command('Fetch.disable');
-  socket.removeEventListener('message', capturePausedRequest);
+  session.off('Fetch.requestPaused', capturePausedRequest);
   await waitUntil(
     () =>
       evaluate(
@@ -150,6 +109,10 @@ try {
     'first rendered frame revealed'
   );
   await sleep(500);
+  // Headless Chrome can inherit reduced motion from Windows.
+  await evaluate(
+    "if (document.querySelector('#reduceMotion').checked) document.querySelector('#reduceMotion').click()"
+  );
   const idlePosition = await evaluate(
     "document.querySelector('#officeMap [data-role=COO]').style.left"
   );
@@ -518,8 +481,7 @@ try {
   );
   console.log('Screenshot:', join(root, 'office.png'));
 } finally {
-  socket?.close();
-  child.kill();
+  await browser?.close();
   server.close();
   company.close();
 }

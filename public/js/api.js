@@ -15,6 +15,15 @@ async function request(path, data) {
 }
 
 export const missionApi = {
+  organization() {
+    return request('/api/organization');
+  },
+  saveOrganization(kind, input) {
+    return request('/api/organization/' + kind, input);
+  },
+  executive(input) {
+    return request('/api/executive', input);
+  },
   studio() {
     return request('/api/studio');
   },

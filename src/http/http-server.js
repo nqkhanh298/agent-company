@@ -1,3 +1,4 @@
+import { OrganizationController } from './organization-controller.js';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { MissionController } from './mission-controller.js';
@@ -18,6 +19,7 @@ export function createHttpServer(
 ) {
   const controller = new MissionController(company);
   const projectController = new ProjectController(folderPicker);
+  const organizationController = new OrganizationController(company.organization);
   const studioController = new StudioController(company.studio);
 
   return createServer(async (request, response) => {
@@ -25,7 +27,23 @@ export function createHttpServer(
       const { pathname } = new URL(request.url, 'http://localhost');
 
       if (request.method === 'GET') {
+        const image = pathname.match(/^\/api\/evidence\/([a-f0-9-]+)\/([a-f0-9-]+\.png)$/);
+        if (image) {
+          const mission = company.get(image[1]);
+          if (
+            !mission.events.some(
+              (event) =>
+                event.type.startsWith('browser.') &&
+                event.detail?.views?.some((view) => view.image === image[2])
+            )
+          )
+            throw Error('Unknown evidence');
+          const bytes = company.workspace.image(mission, image[2]);
+          response.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+          return response.end(bytes);
+        }
         if (pathname === MISSION_LIST_PATH) return controller.list(response);
+        if (pathname === '/api/organization') return organizationController.list(response);
         if (pathname === '/api/studio') return studioController.list(response);
         return serveStaticFile(response, pathname, publicDirectory);
       }
@@ -42,6 +60,10 @@ export function createHttpServer(
 
       const input = await readJsonBody(request);
 
+      if (pathname.startsWith('/api/organization/'))
+        return organizationController.action(response, pathname, input);
+      if (pathname === '/api/executive')
+        return sendJson(response, 200, await company.executive.ask(input));
       if (pathname === '/api/studio/profiles') return studioController.saveProfile(response, input);
       if (pathname === '/api/studio/activate')
         return studioController.activateProfile(response, input);
@@ -56,7 +78,7 @@ export function createHttpServer(
       if (pathname === MISSION_LIST_PATH) return controller.create(response, input);
 
       const match = pathname.match(MISSION_ACTION_PATTERN);
-      if (match) return controller.action(response, match[1], input);
+      if (match) return await controller.action(response, match[1], input);
       const messageMatch = pathname.match(MISSION_MESSAGE_PATTERN);
       if (messageMatch) return controller.communicate(response, messageMatch[1], input);
 

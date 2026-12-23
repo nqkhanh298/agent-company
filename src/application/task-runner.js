@@ -26,8 +26,11 @@ export class TaskRunner {
    * @param {AbortSignal} signal
    */
   async run(mission, task, signal, consultation = null) {
+    if (!consultation) this.studio?.organization?.assign(mission, [task]);
     const run = createRun(mission, task);
     run.profile = task.profile;
+    run.employeeId = task.employeeId;
+    run.employeeSnapshot = task.employeeSnapshot;
     const memories = this.studio?.memoriesFor(mission, task) || [];
     run.memoryIds = memories.map(({ id }) => id);
     const details = { taskId: task.id, runId: run.id };
@@ -82,7 +85,17 @@ export class TaskRunner {
 
       const needsRepair =
         !consultation && isReviewRole(task.role) && !/^PASS(?:\r?\n|$)/.test(result.answer.trim());
-      task.status = needsRepair ? TaskStatus.REVIEW : TaskStatus.DONE;
+      const environmentBlocked = needsRepair && /^BLOCKED(?:\r?\n|$)/.test(result.answer.trim());
+      task.status = environmentBlocked
+        ? TaskStatus.BLOCKED
+        : needsRepair
+          ? TaskStatus.REVIEW
+          : TaskStatus.DONE;
+      if (environmentBlocked) {
+        mission.hostCheckRequired = true;
+        mission.feedback = result.answer;
+        this.events.record(mission, 'review.environment_blocked', result.answer, details);
+      }
       run.status = task.status;
       this.events.record(mission, 'run.completed', result.answer, details);
       return run;
@@ -126,7 +139,9 @@ export class TaskRunner {
       dependencies: [],
       status: TaskStatus.READY,
       runs: [],
-      profile
+      profile,
+      employeeId: assigned?.employeeId,
+      employeeSnapshot: assigned?.employeeSnapshot
     };
     (mission.collaborations ||= []).push(task);
     return this.run(mission, task, signal, question);

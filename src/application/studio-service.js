@@ -59,7 +59,9 @@ export class StudioService {
     const existing = this.state().profiles.find(({ id }) => id === input.id);
     if (input.id && (!existing || existing.role !== profile.role))
       throw new Error('Invalid profile');
-    this.repository.save('profile', { ...profile, id: existing?.id || randomUUID() });
+    const saved = { ...profile, id: existing?.id || randomUUID() };
+    this.repository.save('profile', saved);
+    this.organization?.syncProfile(saved);
     return this.state();
   }
 
@@ -67,10 +69,12 @@ export class StudioService {
     const profile = this.state().profiles.find((item) => item.id === id);
     if (!profile) throw new Error('Profile not found');
     this.repository.save('active', { id: profile.role, profileId: id });
+    this.organization?.syncProfile(profile, true);
     return this.state();
   }
 
   assignProfiles(mission) {
+    if (this.organization) this.organization.assign(mission);
     const { profiles, active } = this.profileState();
     for (const task of mission.tasks) {
       const id = mission.teamTemplate?.profiles[task.role] || active[task.role];
@@ -87,6 +91,10 @@ export class StudioService {
       target = projectKey(mission.project);
     } else if (scope === 'mission') {
       target = this.missions.get(input.target).id;
+    } else if (scope === 'employee') {
+      if (!this.organization?.state().employees.some(({ id }) => id === input.target))
+        throw Error('Employee not found');
+      target = input.target;
     } else if (scope === 'agent') {
       if (!state.profiles.some(({ id }) => id === input.target))
         throw new Error('Profile not found');

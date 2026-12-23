@@ -95,12 +95,20 @@ export function createMission(input, template = null) {
     throw new Error('Project and goal required');
   }
 
+  if (input.aiPlan === true && input.autonomy && input.autonomy !== 'supervised')
+    throw Error('AI planning requires supervised mode');
   const tasks = plan(goal, template?.roles);
   validate(tasks);
 
   return {
     id: randomUUID(),
     project,
+    planPending: input.aiPlan === true,
+    autoReplan: input.aiPlan === true,
+    browserCheck: input.browserCheck === true,
+    browserText: String(input.browserText || '')
+      .trim()
+      .slice(0, 200),
     goal,
     constraints,
     ...missionOptions(input),

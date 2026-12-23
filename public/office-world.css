@@ -203,7 +203,7 @@
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  grid-template-columns: repeat(5, minmax(82px, 1fr));
+  grid-template-columns: repeat(6, minmax(82px, 1fr));
   gap: 5px;
   padding: 7px;
   border-radius: 14px;
@@ -639,7 +639,7 @@
   .office-mode.office-world-ready .navigation nav {
     bottom: 9px;
     width: calc(100% - 24px);
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   .office-mode.office-world-ready .navigation nav button {
     font-size: 10px;
@@ -669,4 +669,63 @@
     top: 65px;
     left: 12px;
   }
+}
+
+#executiveView .panel {
+  padding: 18px;
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+#executiveView p {
+  white-space: pre-wrap;
+  margin: 6px 0;
+  line-height: 1.5;
+}
+#executiveReport,
+#executiveHistory {
+  max-height: 190px;
+  overflow: auto;
+}
+#executiveHistory p {
+  padding: 10px;
+  background: #468b8915;
+  border-radius: 8px;
+}
+#executiveEvidence img {
+  max-width: 48%;
+  max-height: 170px;
+  object-fit: contain;
+}
+#executiveForm textarea {
+  width: 100%;
+}
+#executiveForm div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+#executiveNav.alert {
+  color: #ffbf72;
+}
+#createForm input[type='checkbox'] {
+  width: auto;
+}
+
+#executiveEvidence a {
+  display: inline-grid;
+  vertical-align: top;
+  width: 46%;
+  margin: 4px;
+  gap: 4px;
+  color: #266a70;
+}
+#executiveEvidence a img {
+  max-width: 100%;
+  border: 1px solid #ced9da;
+  border-radius: 5px;
+}
+#executiveForm {
+  grid-row: 2;
 }

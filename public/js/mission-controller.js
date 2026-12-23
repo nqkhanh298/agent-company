@@ -1,3 +1,4 @@
+import { ExecutiveView } from './views/executive.js';
 import { byId, showToast } from './dom.js';
 import { renderOfficeWidgets } from './views/office-widgets.js';
 import { renderOffice } from './views/office.js';
@@ -9,6 +10,7 @@ import { StudioView } from './views/studio.js';
 
 const REFRESH_INTERVAL_MS = 1000;
 const TOOL_PANELS = [
+  ['executiveNav', 'executiveView', 'executive', 'CEO · COO'],
   ['missionsNav', 'missionView', 'management', 'Công việc và bàn giao'],
   ['swarmNav', 'swarmView', 'swarm', 'Swarm'],
   ['messagesNav', 'messagesView', 'messages', 'Messages'],
@@ -18,6 +20,7 @@ const TOOL_PANELS = [
 export class MissionController {
   constructor(api, store) {
     this.api = api;
+    this.executive = new ExecutiveView(this);
     this.store = store;
     this.refreshing = false;
     this.studio = new StudioView(api, store, (frame) => {
@@ -58,7 +61,7 @@ export class MissionController {
     );
     byId('connection').textContent = store.connected
       ? '● Local'
-      : '● Mất kết nối' + (store.lastUpdate ? ' · ' + store.lastUpdate.toLocaleTimeString() : '');
+      : '● Mất kết nối' + (store.lastUpdate ? ' ? ' + store.lastUpdate.toLocaleTimeString() : '');
     byId('activityStatus').textContent = store.connected ? '● LIVE' : '○ Offline';
     if (!store.hasChanged()) return;
     const onTask = (taskId, role) => this.selectTask(taskId, role);
@@ -81,6 +84,7 @@ export class MissionController {
     renderNotices(store, onTask, onAction);
     this.renderProjects();
     this.studio.update();
+    this.executive.render();
     byId('actions')
       .querySelectorAll('button')
       .forEach((button) => (button.disabled = !store.connected));
@@ -272,6 +276,16 @@ export class MissionController {
     form.onsubmit = async (event) => {
       event.preventDefault();
       const input = Object.fromEntries(new FormData(form));
+      input.aiPlan = !!input.aiPlan;
+      input.browserCheck = !!input.browserCheck || !!input.browserText.trim();
+      if (input.aiPlan && input.autonomy !== 'supervised') {
+        showToast('Chọn Supervised để duyệt kế hoạch AI.');
+        return;
+      }
+      if (input.browserCheck && input.autonomy === 'autonomous') {
+        showToast('Chọn chế độ CEO nghiệm thu cho QA Chrome.');
+        return;
+      }
       if (input.scheduledFor) input.scheduledFor = new Date(input.scheduledFor).toISOString();
       try {
         const mission = await this.api.create(input);
@@ -279,6 +293,8 @@ export class MissionController {
         form.reset();
         this.store.projectFilter = '';
         this.acceptResponse(mission);
+        if (input.aiPlan || input.browserCheck) this.openToolPanel('executive');
+        if (input.aiPlan) await this.executive.ask(input.goal, true);
       } catch (error) {
         showToast(error.message);
       }

@@ -1,0 +1,93 @@
+﻿#organizationTools {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.organization-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  background: #eaf5f3;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+#organizationTools details {
+  border: 1px solid #d5e1e2;
+  border-radius: 8px;
+  padding: 10px;
+}
+
+#organizationTools summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.organization-tree ul {
+  list-style: none;
+  padding-left: 12px;
+  margin: 6px 0;
+  border-left: 2px solid #c9dcdb;
+}
+
+.organization-tree button {
+  text-align: left;
+  margin: 3px 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.organization-tree small {
+  display: block;
+  font-weight: normal;
+}
+
+#organizationTools button[aria-pressed='true'] {
+  background: #277b79;
+  color: white;
+}
+
+.organization-selection {
+  display: grid;
+  gap: 6px;
+}
+
+.organization-roster {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.organization-roster button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.organization-roster small {
+  display: block;
+}
+
+#organizationForm fieldset {
+  display: grid;
+  gap: 9px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.organization-identity,
+#organizationStatus {
+  margin: 0;
+  font-size: 12px;
+}
+
+.organization-history {
+  border-top: 1px solid #d5e1e2;
+  padding-top: 8px;
+}

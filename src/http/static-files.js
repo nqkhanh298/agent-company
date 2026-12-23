@@ -3,6 +3,9 @@ import { join } from 'node:path';
 import { sendJson } from './http-response.js';
 
 const STATIC_FILES = new Map([
+  ['/js/views/organization.js', 'js/views/organization.js'],
+  ['/organization.css', 'organization.css'],
+  ['/js/views/executive.js', 'js/views/executive.js'],
   ['/', 'index.html'],
   ['/app.js', 'app.js'],
   ['/style.css', 'style.css'],

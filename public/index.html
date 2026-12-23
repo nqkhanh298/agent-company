@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/office-world.css" />
     <link rel="stylesheet" href="/markdown.css" />
     <link rel="stylesheet" href="/studio.css" />
+    <link rel="stylesheet" href="/organization.css" />
   </head>
   <body class="office-mode office-loading">
     <div id="officeLoading" class="office-loading-screen" role="status" aria-live="polite">
@@ -46,6 +47,9 @@
         </button>
         <button id="teamNav" aria-controls="officeToolWindow" aria-expanded="false">
           ♙ &nbsp; Đội ngũ
+        </button>
+        <button id="executiveNav" aria-controls="officeToolWindow" aria-expanded="false">
+          COO
         </button>
       </nav>
       <div class="side-label">PROJECT</div>
@@ -170,6 +174,35 @@
                     <div id="swarmEdges"></div>
                   </div>
                 </section>
+                <section id="executiveView" hidden>
+                  <div class="panel">
+                    <h2 id="executiveTitle">Điều hành</h2>
+                    <div id="executiveReport"></div>
+                    <div id="executivePlan"></div>
+                    <div id="executiveEvidence"></div>
+                    <div id="hostEvidence"></div>
+                    <div id="executiveHistory"></div>
+                    <form id="executiveForm">
+                      <textarea
+                        id="executiveText"
+                        maxlength="4000"
+                        rows="3"
+                        aria-label="Trao đổi với COO"
+                        placeholder="Báo cáo tiến độ, ưu tiên cao, tạm dừng, tiếp tục…"
+                      ></textarea>
+                      <div>
+                        <button type="submit" class="primary">Gửi</button>
+                        <button type="submit" id="planAI">Lập lại kế hoạch bằng AI</button>
+                        <button type="button" id="delegate">Giao việc mới</button>
+                        <button type="button" id="enableBrowser">Bật QA Chrome</button>
+                        <button type="button" id="hostCheck">Kiểm thử trên host</button>
+                        <button type="button" id="hostRepair">Giao sửa lỗi kiểm thử</button>
+                        <button type="button" id="hostStop">Dừng kiểm thử host</button>
+                      </div>
+                      <small id="executiveStatus" role="status"></small>
+                    </form>
+                  </div>
+                </section>
                 <section id="messagesView" hidden>
                   <div class="panel messages-panel">
                     <div class="panel-head">
@@ -209,6 +242,7 @@
                     <section id="studioTools" class="studio-tools">
                       <div class="studio-tabs" role="group" aria-label="Quản lý công ty">
                         <button type="button" data-studio-tab="overview">Nhân viên</button>
+                        <button type="button" data-studio-tab="organization">Tổ chức</button>
                         <button type="button" data-studio-tab="profiles">Agent Studio</button>
                         <button type="button" data-studio-tab="templates">Đội mẫu</button>
                         <button type="button" data-studio-tab="memory">Bộ nhớ</button>
@@ -263,6 +297,20 @@
           ></textarea>
         </label>
         <label>Ràng buộc<textarea name="constraints" rows="2"></textarea></label>
+        <label
+          ><input type="checkbox" name="aiPlan" /> COO dùng Codex để lập kế hoạch và điều chỉnh khi
+          bị chặn · CEO duyệt</label
+        >
+        <label
+          ><input type="checkbox" name="browserCheck" /> QA Chrome · web tĩnh có index.html, cần CEO
+          nghiệm thu</label
+        >
+        <input
+          name="browserText"
+          maxlength="200"
+          aria-label="Nội dung cần thấy"
+          placeholder="Nội dung cần thấy trên trang (tuỳ chọn)"
+        />
         <details id="missionOptions" class="mission-options">
           <summary>Đội ngũ, lịch chạy và mức tự chủ</summary>
           <div class="studio-form">

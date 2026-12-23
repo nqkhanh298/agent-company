@@ -31,8 +31,8 @@ export class MissionController {
     sendJson(response, 201, mission);
   }
 
-  action(response, missionId, input) {
-    const mission = this.company.action(missionId, input.action, input.feedback);
+  async action(response, missionId, input) {
+    const mission = await this.company.action(missionId, input.action, input.feedback);
     sendJson(response, 200, mission);
   }
 

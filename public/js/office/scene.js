@@ -141,6 +141,7 @@ export class OfficeScene {
       }
       const label = station.label;
       label.dataset.task = data?.taskId || '';
+      label.dataset.employeeId = data?.employeeId || '';
       label.dataset.mission = data?.missionId || '';
       label.title = data?.project ? 'Project: ' + data.project : '';
       label.classList.toggle('is-selected', !!data?.selected);

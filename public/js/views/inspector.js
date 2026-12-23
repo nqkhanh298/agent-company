@@ -34,6 +34,7 @@ export function renderInspector(store, onMessage, onPanel, onStudio) {
   const reason = task ? taskReason(mission, task) : 'Chưa được phân công trong mission này.';
   byId('taskDetails').innerHTML =
     `<div class="inspector-identity"><span class="agent-avatar">${escapeHtml(role.slice(0, 2))}</span><div><h3>${escapeHtml(role)}</h3><p class="muted">${escapeHtml(profile?.[1] || '')}</p></div></div>
+    ${task?.employeeId ? `<p class="muted">${escapeHtml(task.employeeSnapshot?.name || role)} · ${escapeHtml(task.employeeId)}</p>` : ''}
     <span class="task-state ${tone}"><i class="status-dot ${tone}"></i>${escapeHtml(label)}</span>
     <h3>Đầu việc</h3><p>${escapeHtml(task?.title || '—')}</p>${renderMarkdown(reason)}
     <h3>Phụ thuộc</h3><p>${escapeHtml(task?.dependencies.join(', ') || '—')}</p>

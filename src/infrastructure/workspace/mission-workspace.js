@@ -1,3 +1,8 @@
+import { runHostChecks } from './host-check.js';
+import { inspectBrowser, readEvidence } from './browser-check.js';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { readFileSync, statSync, rmSync, existsSync, lstatSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -26,6 +31,18 @@ export class MissionWorkspace {
     this.directory = directory;
   }
 
+  async consult(mission, run) {
+    const directory = mkdtempSync(join(tmpdir(), 'company-coo-'));
+    try {
+      copy(mission.snapshotPending ? mission.project : this.integrated(mission), directory);
+      const base = manifest(directory);
+      const result = await run(directory);
+      this.verifyReadOnly({ directory, base });
+      return result;
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
   original(mission) {
     return join(this.directory, mission.id, 'original');
   }
@@ -76,6 +93,26 @@ export class MissionWorkspace {
     }
   }
 
+  async hostCheck(mission, signal) {
+    const snapshot = this.createRunWorkspace(mission, randomUUID());
+    const results = await runHostChecks(snapshot.directory, signal);
+    this.verifyReadOnly(snapshot);
+    return results;
+  }
+  async inspect(mission, signal) {
+    const snapshot = this.createRunWorkspace(mission, randomUUID());
+    const views = await inspectBrowser(
+      snapshot.directory,
+      join(this.directory, mission.id, 'evidence'),
+      signal,
+      mission.browserText
+    );
+    this.verifyReadOnly(snapshot);
+    return views;
+  }
+  image(mission, image) {
+    return readEvidence(join(this.directory, mission.id, 'evidence'), image);
+  }
   publish(mission) {
     return merge(this.integrated(mission), mission.project, mission.base);
   }

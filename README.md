@@ -30,6 +30,8 @@ The Work tool includes company-wide mission coordination. The CEO can select a p
 
 ## Continue on another computer
 
+The [Company expansion plan](docs/company-expansion.md) describes Groups B–E and includes a mission objective for using Agent Company to develop its next version.
+
 A clone includes the source, lockfile, operating instructions, and engineering handoff. Start with [AGENTS.md](AGENTS.md) and [the roadmap](docs/roadmap.md). Then run `npm ci`, `npm run format:check`, and `npm test`. Tell the next agent to read `AGENTS.md` and continue from the first open roadmap item requested.
 
 Mission history, SQLite, workspace snapshots, local logs, and Codex credentials are machine-local. Copy project folders separately if you need them. To move mission state, stop the app, back up its entire data directory, restore it separately, and account for absolute Windows project paths before resuming or publishing a mission.

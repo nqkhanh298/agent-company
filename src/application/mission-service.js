@@ -6,7 +6,7 @@ import {
   interruptMission,
   requestChanges
 } from '../domain/mission.js';
-import { MissionStatus, MissionAction } from '../domain/status.js';
+import { MissionStatus, MissionAction, TaskStatus } from '../domain/status.js';
 import { validateMessage } from '../domain/mission-communication.js';
 import { Autonomy, nextOccurrence, priorityValue, Priority } from '../domain/operations.js';
 import { projectKey } from '../domain/studio.js';
@@ -28,6 +28,7 @@ export class MissionService {
     this.studio = studio;
     this.dispatcher = dispatcher;
     this.activeMissions = new Map();
+    this.hostChecks = new Map();
     this.recoverInterruptedMissions();
   }
 
@@ -41,6 +42,16 @@ export class MissionService {
 
   recoverInterruptedMissions() {
     for (const mission of this.list()) {
+      const lastHost = mission.events.findLast((event) =>
+        ['host.started', 'host.verified', 'host.failed'].includes(event.type)
+      );
+      if (lastHost?.type === 'host.started') {
+        mission.hostEvidence.ok = false;
+        mission.hostEvidence.error = 'Host check interrupted. Retry from COO.';
+        this.events.record(mission, 'host.failed', mission.hostEvidence.error, {
+          detail: mission.hostEvidence
+        });
+      }
       if (!isActive(mission)) continue;
 
       interruptMission(mission);
@@ -68,6 +79,7 @@ export class MissionService {
   }
 
   communicate(id, input) {
+    if (this.hostChecks.has(id)) throw Error('Host checks are running');
     const mission = this.activeMissions.get(id)?.mission || this.get(id);
     const { text, channel, kind } = validateMessage(mission, input);
     const detail = { channel, author: 'CEO' };
@@ -85,6 +97,10 @@ export class MissionService {
   start(id) {
     const mission = this.get(id);
 
+    if (this.hostChecks.has(id)) throw Error('Host checks are running');
+    if (this.executive?.planning.has(id) || mission.planPending)
+      throw Error('Hãy hoàn tất lập kế hoạch trong bảng COO.');
+    if (mission.clarification) throw Error(mission.clarification);
     if (!canStart(mission) || this.activeMissions.has(id)) {
       throw new Error('Cannot start');
     }
@@ -114,6 +130,7 @@ export class MissionService {
 
   launch(mission) {
     try {
+      this.studio.assignProfiles(mission);
       if (mission.snapshotPending) {
         this.workspace.initialize(mission);
         mission.snapshotPending = false;
@@ -124,7 +141,6 @@ export class MissionService {
       this.events.record(mission, 'mission.stopped', error.message);
       return mission;
     }
-    this.studio.assignProfiles(mission);
     const controller = new AbortController();
     this.activeMissions.set(mission.id, { controller, mission });
     this.events.record(
@@ -160,6 +176,8 @@ export class MissionService {
               autonomy: mission.autonomy,
               priority: mission.priority,
               recurrence: mission.recurrence,
+              browserCheck: mission.browserCheck,
+              browserText: mission.browserText,
               templateId: mission.teamTemplate?.id,
               scheduledFor: nextOccurrence(mission, now)
             },
@@ -198,6 +216,8 @@ export class MissionService {
     try {
       await this.scheduler.execute(mission, controller.signal);
       if (
+        !mission.browserCheck &&
+        !mission.hostCheckRequired &&
         mission.autonomy === Autonomy.AUTONOMOUS &&
         mission.status === MissionStatus.ACCEPTANCE &&
         !controller.signal.aborted
@@ -214,10 +234,19 @@ export class MissionService {
         }
       }
     } catch (error) {
-      mission.status = controller.signal.aborted ? MissionStatus.CANCELLED : MissionStatus.BLOCKED;
+      mission.status = this.activeMissions.get(mission.id)?.pausing
+        ? MissionStatus.PAUSED
+        : controller.signal.aborted
+          ? MissionStatus.CANCELLED
+          : MissionStatus.BLOCKED;
       this.events.record(mission, 'mission.stopped', error.message);
     } finally {
       this.activeMissions.delete(mission.id);
+      if (mission.autoReplan && mission.status === MissionStatus.BLOCKED) {
+        void this.executive
+          .adapt(mission)
+          .catch((error) => console.warn('COO replan skipped:', error.message));
+      }
       try {
         this.tick();
       } catch (error) {
@@ -243,6 +272,7 @@ export class MissionService {
       return mission;
     }
 
+    active.pausing = false;
     active.mission.status = MissionStatus.CANCELLING;
     this.events.record(active.mission, 'mission.cancelling', 'Stopping active runs');
     active.controller.abort();
@@ -251,6 +281,12 @@ export class MissionService {
 
   approve(mission) {
     this.requireStatus(mission, MissionStatus.ACCEPTANCE);
+    if (
+      mission.browserCheck &&
+      (!mission.evidence?.ok || mission.evidence.version !== this.workspace.fingerprint(mission))
+    )
+      throw Error('Browser evidence expired');
+    this.scheduler.requireHostEvidence(mission);
     this.workspace.publish(mission);
     mission.status = MissionStatus.ACCEPTED;
   }
@@ -264,7 +300,97 @@ export class MissionService {
     });
   }
 
+  async hostCheck(id) {
+    const mission = this.get(id);
+    if (
+      !canStart(mission) ||
+      mission.snapshotPending ||
+      this.activeMissions.has(id) ||
+      this.hostChecks.has(id) ||
+      this.executive?.planning.has(id)
+    )
+      throw Error('Pause the mission before host checks');
+    mission.hostCheckRequired = true;
+    const reviewers = mission.tasks.filter((task) => ['QA', 'Reviewer'].includes(task.role));
+    if (!reviewers.length) throw Error('Independent reviewer required');
+    const unfinished = mission.tasks.some(
+      (task) => !['QA', 'Reviewer'].includes(task.role) && task.status !== TaskStatus.DONE
+    );
+    if (unfinished) {
+      this.events.record(
+        mission,
+        'host.required',
+        'Implementation must finish before host checks. Resume the mission to reach the verification boundary.'
+      );
+      return mission;
+    }
+    for (const task of reviewers) task.status = TaskStatus.BACKLOG;
+    const version = this.workspace.fingerprint(mission);
+    const controller = new AbortController();
+    this.hostChecks.set(id, controller);
+    try {
+      const evidence = { version, ok: false, results: [], time: new Date().toISOString() };
+      mission.hostEvidence = evidence;
+      mission.status = MissionStatus.BLOCKED;
+      this.events.record(mission, 'host.started', 'Host checks running');
+      try {
+        evidence.results = await this.workspace.hostCheck(mission, controller.signal);
+        if (version !== this.workspace.fingerprint(mission))
+          throw Error('Artifact changed during checks');
+        evidence.ok =
+          evidence.results.length >= 4 && evidence.results.every((result) => result.code === 0);
+        if (!evidence.ok) evidence.error = 'Host check failed';
+      } catch (error) {
+        evidence.error = error.message;
+      }
+      this.events.record(
+        mission,
+        evidence.ok ? 'host.verified' : 'host.failed',
+        evidence.ok ? 'Host verification passed for current artifact' : evidence.error,
+        { detail: evidence }
+      );
+      return mission;
+    } finally {
+      this.hostChecks.delete(id);
+    }
+  }
   action(id, action, feedback) {
+    if (action === 'host-stop') {
+      const controller = this.hostChecks.get(id);
+      if (!controller) throw Error('Host checks are not running');
+      controller.abort();
+      return this.get(id);
+    }
+    if (this.hostChecks.has(id)) throw Error('Host checks are running');
+    if (action === 'host-check') return this.hostCheck(id);
+    if (action === 'host-repair') {
+      const mission = this.get(id);
+      if (!canStart(mission) || !mission.hostEvidence || mission.hostEvidence.ok)
+        throw Error('No failed host evidence');
+      mission.feedback = JSON.stringify(mission.hostEvidence);
+      for (const task of mission.tasks) if (task.role !== 'PM') task.status = TaskStatus.BACKLOG;
+      this.events.record(mission, 'host.repair', 'CEO requested repair from failed host checks');
+      return mission;
+    }
+    if (action === 'pause') {
+      const active = this.activeMissions.get(id);
+      if (!active || active.controller.signal.aborted) throw Error('Mission is not running');
+      active.pausing = true;
+      active.mission.status = MissionStatus.CANCELLING;
+      this.events.record(active.mission, 'ceo.pause', 'CEO yêu cầu tạm dừng');
+      active.controller.abort();
+      return active.mission;
+    }
+    if (action === 'browser') {
+      const mission = this.get(id);
+      if (!canStart(mission)) throw Error('Cannot enable Chrome here');
+      mission.browserCheck = true;
+      mission.evidence = null;
+      for (const task of mission.tasks)
+        if (['QA', 'Reviewer'].includes(task.role)) task.status = 'Backlog';
+      this.events.record(mission, 'ceo.browser', 'Chrome · Desktop + Mobile');
+      return mission;
+    }
     if (action === MissionAction.START) return this.start(id);
     if (action === MissionAction.CANCEL) return this.cancel(id);
     if (action === 'priority') {

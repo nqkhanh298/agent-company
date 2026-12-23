@@ -79,6 +79,8 @@ export function memoryApplies(note, mission, task) {
       return true;
     case 'project':
       return note.target === projectKey(mission.project);
+    case 'employee':
+      return note.target === task.employeeId;
     case 'agent':
       return note.target === task.profile?.id;
     case 'mission':
